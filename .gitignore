@@ -1,0 +1,20 @@
+# Runtime artefacts – never commit these
+data/
+logs/
+models/saved/
+__pycache__/
+*.pyc
+*.pyo
+*.pkl
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.env
+
+# Virtual environment
+.venv/
+venv/
+
+# Keep dashboard output CSVs (needed for the live dashboard)
+!dashboard/data/

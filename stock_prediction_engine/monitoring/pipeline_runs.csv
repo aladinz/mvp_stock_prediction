@@ -1,0 +1,4 @@
+run_date,job_name,status,duration_s,error_msg
+2026-03-10,daily_predict,success,4.2,
+2026-03-11,daily_predict,failed,1.1,ConnectionError
+2026-03-08,weekly_retrain,success,82.7,

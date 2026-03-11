@@ -1,0 +1,2 @@
+date,cumulative_return,annualised_return,annualised_vol,sharpe_ratio,max_drawdown,win_rate,total_trades,n_days,benchmark_return
+2026-03-11,0.0132,0.1234,0.182,0.87,-0.145,0.53,456,300,0.0416

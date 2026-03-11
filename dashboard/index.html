@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<!--
+  Stock Prediction Engine – Local Dashboard
+  ==========================================
+  Open this file directly in a browser while serving the DASHBOARD FOLDER
+  (not the project root) via a local HTTP server.
+
+  Quick start – run from the project root (Stock_Prediction_Engine/):
+    python -m http.server 8181 --directory dashboard
+    npx serve dashboard
+    live-server dashboard
+
+  Then navigate to:  http://localhost:8181
+
+  ⚠️  Do NOT serve the project root – the browser will show a directory
+  listing.  The --directory flag (or cd into dashboard/ first) is required.
+
+  The dashboard reads CSV files from ./data/:
+    predictions.csv              – next-day directional predictions per ticker
+    metrics.csv                  – model evaluation history (accuracy, AUC-ROC, etc.)
+    backtest.csv                 – backtest performance summary over time
+    equity_curve.csv             – time-series equity curve for the line chart
+    ticker_winrate.csv           – per-ticker historical win rate
+    sentiment_predictions.csv   – news-sentiment directional predictions
+    sentiment_feature_snapshot.csv – latest VADER/FinBERT features per ticker
+    sentiment_metrics.csv       – sentiment model run history
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Prediction Engine</title>
+  <link rel="stylesheet" href="styles.css?v=5" />
+  <style>
+    /* ── FORCED OVERRIDES – bypasses CSS cache ── */
+    .panel {
+      background: linear-gradient(160deg, #1b2840 0%, #131e32 100%) !important;
+      border: 1px solid rgba(79,142,247,0.25) !important;
+      border-top: 3px solid #4f8ef7 !important;
+      box-shadow: 0 4px 32px rgba(0,0,0,0.6) !important;
+    }
+    .panel::before {
+      content: "" !important;
+      position: absolute !important;
+      top: 0; left: 0; right: 0 !important;
+      height: 3px !important;
+      background: linear-gradient(90deg, #4f8ef7, #9d80f5, #4f8ef7) !important;
+      box-shadow: 0 0 16px rgba(79,142,247,0.6) !important;
+    }
+    .metric-item {
+      background: linear-gradient(135deg, #1e2e47 0%, #162035 100%) !important;
+      border: 1px solid rgba(79,142,247,0.22) !important;
+    }
+    .metric-item__label { color: #8993ab !important; }
+    .chart-wrap {
+      background: rgba(5,8,18,0.55) !important;
+      border: 1px solid rgba(79,142,247,0.22) !important;
+    }
+    .table-wrap {
+      border: 1px solid rgba(79,142,247,0.2) !important;
+    }
+    .table thead tr {
+      background: linear-gradient(180deg, rgba(79,142,247,0.12) 0%, rgba(79,142,247,0.05) 100%) !important;
+    }
+    .table th {
+      color: #6aa3ff !important;
+      border-bottom: 1px solid rgba(79,142,247,0.25) !important;
+    }
+    .panel__head { border-bottom: 1px solid rgba(79,142,247,0.15) !important; }
+    .panel__title-icon {
+      background: rgba(79,142,247,0.2) !important;
+      border: 1px solid rgba(79,142,247,0.35) !important;
+    }
+    .section-label__icon {
+      background: rgba(79,142,247,0.2) !important;
+      border: 1px solid rgba(79,142,247,0.3) !important;
+    }
+    .section-label__text { color: #8993ab !important; }
+    .panel__badge {
+      background: rgba(79,142,247,0.1) !important;
+      border-color: rgba(79,142,247,0.25) !important;
+      color: #8993ab !important;
+    }
+
+    /* ── Export button ── */
+    .btn--export { font-size: 11px; padding: 5px 13px; border-radius: 6px; border: 1px solid rgba(79,142,247,0.3); background: rgba(79,142,247,0.1); color: #6aa3ff; cursor: pointer; font-weight: 600; font-family: var(--font, sans-serif); transition: background 0.2s, border-color 0.2s; }
+    .btn--export:hover { background: rgba(79,142,247,0.2); border-color: rgba(79,142,247,0.5); }
+
+    /* ── Conviction Heatmap ── */
+    .heat-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .heat-tile { flex: 1 1 calc(10% - 10px); min-width: 88px; padding: 14px 10px 11px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default; transition: transform 0.2s, box-shadow 0.2s; border: 1px solid transparent; }
+    .heat-tile--up   { background: linear-gradient(160deg, rgba(45,212,160,0.2) 0%, rgba(45,212,160,0.08) 100%); border-color: rgba(45,212,160,0.32); }
+    .heat-tile--down { background: linear-gradient(160deg, rgba(240,107,107,0.2) 0%, rgba(240,107,107,0.08) 100%); border-color: rgba(240,107,107,0.32); }
+    .heat-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+    .heat-tile__ticker { font-size: 12px; font-weight: 800; color: #eceff8; }
+    .heat-tile__arrow  { font-size: 15px; }
+    .heat-tile--up   .heat-tile__arrow { color: #2dd4a0; }
+    .heat-tile--down .heat-tile__arrow { color: #f06b6b; }
+    .heat-tile__prob { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .heat-tile--up   .heat-tile__prob { color: #2dd4a0; }
+    .heat-tile--down .heat-tile__prob { color: #f06b6b; }
+    .heat-tile__sig { font-size: 8.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: rgba(255,255,255,0.4); margin-top: 1px; }
+
+    /* ── Signal labels ── */
+    .sig-label { display: inline-block; padding: 3px 9px; border-radius: 50px; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap; border: 1px solid transparent; }
+    .sig--strong-buy  { background: rgba(45,212,160,0.18); color: #2dd4a0; border-color: rgba(45,212,160,0.35); }
+    .sig--buy         { background: rgba(45,212,160,0.09); color: #5fe8bc; border-color: rgba(45,212,160,0.2); }
+    .sig--watch       { background: rgba(245,200,66,0.12);  color: #f5c842; border-color: rgba(245,200,66,0.25); }
+    .sig--sell        { background: rgba(240,107,107,0.1);  color: #f06b6b; border-color: rgba(240,107,107,0.22); }
+    .sig--strong-sell { background: rgba(240,107,107,0.2);  color: #ff7070; border-color: rgba(240,107,107,0.38); }
+
+    /* ── Days countdown badge ── */
+    .days-badge { display: inline-block; font-size: 10px; font-weight: 600; color: #6aa3ff; background: rgba(79,142,247,0.1); border: 1px solid rgba(79,142,247,0.22); border-radius: 4px; padding: 1px 6px; margin-left: 5px; vertical-align: middle; }
+    .days-badge--today { color: #f5c842; background: rgba(245,200,66,0.1); border-color: rgba(245,200,66,0.28); }
+    .days-badge--past  { color: #6a7290; background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.08); }
+
+    /* ── Sentiment Engine panel ── */
+    .sent-tile .heat-tile__arrow { font-size: 12px; }
+    .heat-tile--neutral { background: linear-gradient(160deg, rgba(245,200,66,0.12) 0%, rgba(245,200,66,0.04) 100%); border-color: rgba(245,200,66,0.22); }
+    .heat-tile--neutral .heat-tile__arrow,
+    .heat-tile--neutral .heat-tile__prob { color: #f5c842; }
+    .heat-tile--confirm { box-shadow: 0 0 0 2px rgba(45,212,160,0.55), 0 4px 24px rgba(45,212,160,0.18); }
+    .heat-tile__sent { font-size: 8px; font-weight: 700; letter-spacing: 0.3px; padding: 2px 6px; border-radius: 4px; margin-top: 2px; white-space: nowrap; }
+    .heat-tile__sent--agree    { color: #2dd4a0; background: rgba(45,212,160,0.12); }
+    .heat-tile__sent--disagree { color: #f06b6b; background: rgba(240,107,107,0.1); }
+    .sent-vader-bar { width: 100%; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+    .sent-vader-fill { height: 100%; border-radius: 2px; transition: width 0.4s; }
+    .section--sentiment .panel { border-top-color: #9d80f5 !important; }
+    .section--sentiment .panel::before { background: linear-gradient(90deg, #9d80f5, #4f8ef7, #9d80f5) !important; }
+    .section--sentiment .panel__title-icon { background: rgba(157,128,245,0.2) !important; border-color: rgba(157,128,245,0.35) !important; }
+    .sent-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 11px; color: #8993ab; margin-top: 8px; padding: 0 2px; }
+    .sent-legend span { display: flex; align-items: center; gap: 5px; }
+    .sent-legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.1); }
+    .sent-agree-note { font-size: 11px; color: #2dd4a0; background: rgba(45,212,160,0.08); border: 1px solid rgba(45,212,160,0.2); border-radius: 6px; padding: 5px 12px; margin-top: 10px; display: inline-block; }
+  </style>
+</head>
+<body>
+
+  <!-- ── NAV ──────────────────────────────────────────────────────────────── -->
+  <header class="nav">
+    <div class="nav__inner">
+      <div class="nav__brand">
+        <div class="nav__logo-wrap"><span class="nav__logo">&#9650;</span></div>
+        <div class="nav__title-group">
+          <span class="nav__title">Stock Prediction Engine</span>
+          <span class="nav__subtitle">ML&nbsp;·&nbsp;Forecast&nbsp;·&nbsp;Analytics</span>
+        </div>
+        <div class="nav__divider"></div>
+        <div class="nav__status">
+          <span class="nav__live-dot"></span>
+          <span>Live</span>
+        </div>
+      </div>
+      <div class="nav__meta">
+        <span id="lastUpdated" class="nav__date">Loading…</span>
+        <button class="btn btn--ghost" id="refreshBtn" title="Reload all data">&#8635; Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── MAIN ─────────────────────────────────────────────────────────────── -->
+  <main class="page">
+
+    <!-- Summary cards ──────────────────────────────────────────────────────── -->
+    <section class="section" aria-label="Key metrics">
+      <div class="section-label">
+        <span class="section-label__icon">📊</span>
+        <span class="section-label__text">Performance Overview</span>
+      </div>
+      <div class="cards" id="summaryCards">
+        <div class="card card--skeleton" aria-hidden="true"></div>
+        <div class="card card--skeleton" aria-hidden="true"></div>
+        <div class="card card--skeleton" aria-hidden="true"></div>
+        <div class="card card--skeleton" aria-hidden="true"></div>
+        <div class="card card--skeleton" aria-hidden="true"></div>
+        <div class="card card--skeleton" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- Conviction heatmap ─────────────────────────────────────────────────── -->
+    <section class="section" aria-label="Conviction heatmap">
+      <div class="section-label">
+        <span class="section-label__icon">🔥</span>
+        <span class="section-label__text">Price-Model Conviction (ML)</span>
+      </div>
+      <div class="heat-grid" id="heatmapGrid"></div>
+    </section>
+
+    <!-- Sentiment Engine panel ────────────────────────────────────── -->
+    <section class="section section--sentiment" aria-label="News Sentiment Engine">
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title"><span class="panel__title-icon">📰</span>News Sentiment Engine</h2>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="panel__badge badge badge--info" id="sentimentCount">–</span>
+          </div>
+        </div>
+
+        <!-- Sentiment conviction heatmap -->
+        <div class="section-label" style="margin:0 0 10px">
+          <span class="section-label__icon">🧠</span>
+          <span class="section-label__text">Latest Sentiment Signal per Ticker</span>
+        </div>
+        <div class="heat-grid" id="sentimentHeatGrid"></div>
+        <div class="sent-legend">
+          <span><span class="sent-legend-dot" style="background:#2dd4a0"></span>Buy / Strong Buy</span>
+          <span><span class="sent-legend-dot" style="background:#f5c842"></span>Watch</span>
+          <span><span class="sent-legend-dot" style="background:#f06b6b"></span>Sell / Strong Sell</span>
+          <span style="margin-left:auto;color:#2dd4a0;">&#9671; Glowing border = price &amp; sentiment agree</span>
+        </div>
+
+        <!-- Sentiment predictions history table -->
+        <div class="section-label" style="margin:22px 0 10px">
+          <span class="section-label__icon">&#128197;</span>
+          <span class="section-label__text">Sentiment Prediction History</span>
+        </div>
+        <div class="table-wrap" role="region" aria-label="Sentiment predictions table" tabindex="0">
+          <table class="table" id="sentimentTable">
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th>News Date</th>
+                <th>Pred Date</th>
+                <th>Direction</th>
+                <th>Signal</th>
+                <th>Prob Up</th>
+                <th>VADER Score</th>
+                <th>Confidence</th>
+              </tr>
+            </thead>
+            <tbody id="sentimentBody">
+              <tr><td colspan="8" class="table__empty">Loading sentiment predictions…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Equity chart ───────────────────────────────────────────────────────── -->
+    <section class="section" aria-label="Equity curve">
+      <div class="panel">
+        <div class="panel__head">
+        <h2 class="panel__title"><span class="panel__title-icon">📈</span>Equity Curve</h2>
+          <span class="panel__badge" id="equityBadge"></span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="equityChart" role="img" aria-label="Strategy vs buy-and-hold equity curve"></canvas>
+          <div class="chart-empty hidden" id="equityEmpty">No equity curve data available yet.</div>
+        </div>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-dot legend-dot--strategy"></span><span>Strategy</span></span>
+          <span class="legend-item"><span class="legend-dot legend-dot--benchmark"></span><span>Buy &amp; Hold</span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Predictions table ──────────────────────────────────────────────────── -->
+    <section class="section" aria-label="Next-day predictions">
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title"><span class="panel__title-icon">🔮</span>Next-Day Predictions</h2>
+          <div style="display:flex;align-items:center;gap:10px">
+            <button class="btn--export" id="exportBtn">⬇ Export CSV</button>
+            <span class="badge badge--info" id="predCount">–</span>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="table-controls">
+          <input  class="input" id="searchInput"  type="search" placeholder="&#128269;  Search ticker…" aria-label="Search predictions" />
+          <select class="input select" id="dirFilter" aria-label="Filter by direction">
+            <option value="">All directions</option>
+            <option value="up">&#9650; Up</option>
+            <option value="down">&#9660; Down</option>
+          </select>
+          <select class="input select" id="confFilter" aria-label="Filter by confidence">
+            <option value="">All confidence</option>
+            <option value="high">High (&gt; 0.5)</option>
+            <option value="medium">Medium (0.25–0.5)</option>
+            <option value="low">Low (&lt; 0.25)</option>
+          </select>
+        </div>
+
+        <!-- Table -->
+        <div class="table-wrap" role="region" aria-label="Predictions table" tabindex="0">
+          <table class="table" id="predsTable">
+            <thead>
+              <tr>
+                <th class="sortable" data-col="ticker">Ticker <span class="sort-icon">⇅</span></th>
+                <th class="sortable" data-col="date">Date <span class="sort-icon">⇅</span></th>
+                <th class="sortable" data-col="pred_date">Pred Date <span class="sort-icon">⇅</span></th>
+                <th class="sortable" data-col="direction">Direction <span class="sort-icon">⇅</span></th>
+                <th>Signal</th>
+                <th class="sortable" data-col="prob_up">Prob Up <span class="sort-icon">⇅</span></th>
+                <th>Ticker Win Rate</th>
+                <th class="sortable" data-col="confidence">Confidence <span class="sort-icon">⇅</span></th>
+              </tr>
+            </thead>
+            <tbody id="predsBody">
+              <tr><td colspan="8" class="table__empty">Loading predictions…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-footer">
+          <span id="predsShowing" class="table-footer__count"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Two-column row: model performance + accuracy over time ─────────────── -->
+    <div class="two-col section">
+
+      <!-- Model performance ─────────────────────────────────────────────────── -->
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title"><span class="panel__title-icon">⚡</span>Model Performance</h2>
+          <span class="panel__badge" id="metricsBadge"></span>
+        </div>
+        <div class="metrics-grid" id="metricsGrid">
+          <div class="metric-item metric-item--skeleton"></div>
+          <div class="metric-item metric-item--skeleton"></div>
+          <div class="metric-item metric-item--skeleton"></div>
+          <div class="metric-item metric-item--skeleton"></div>
+          <div class="metric-item metric-item--skeleton"></div>
+        </div>
+        <!-- Accuracy history chart (bar) -->
+        <div class="chart-wrap chart-wrap--sm" style="margin-top: 1.5rem;">
+          <canvas id="accuracyChart" role="img" aria-label="Accuracy over time bar chart"></canvas>
+          <div class="chart-empty hidden" id="accuracyEmpty">No accuracy history yet.</div>
+        </div>
+      </div>
+
+      <!-- Backtest results ──────────────────────────────────────────────────── -->
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title"><span class="panel__title-icon">🎯</span>Backtest Results</h2>
+          <span class="panel__badge" id="backtestBadge"></span>
+        </div>
+        <ul class="stat-list" id="backtestStats">
+          <li class="stat-list__empty">Loading backtest data…</li>
+        </ul>
+        <!-- Win-rate gauge -->
+        <div class="gauge-wrap" id="gaugeWrap">
+          <div class="gauge-title">Win Rate</div>
+          <canvas id="gaugeChart" width="180" height="100" role="img" aria-label="Win rate gauge"></canvas>
+          <div class="gauge-label" id="gaugeLabel"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Model accuracy history table ────────────────────────────────────────── -->
+    <section class="section" aria-label="Accuracy history">
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title"><span class="panel__title-icon">🕓</span>Evaluation History</h2>
+        </div>
+        <div class="table-wrap" role="region" aria-label="Evaluation history table" tabindex="0">
+          <table class="table" id="metricsTable">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Accuracy</th>
+                <th>Precision</th>
+                <th>Recall</th>
+                <th>F1</th>
+                <th>AUC-ROC</th>
+                <th>Samples</th>
+              </tr>
+            </thead>
+            <tbody id="metricsBody">
+              <tr><td colspan="7" class="table__empty">Loading evaluation history…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ── FOOTER ───────────────────────────────────────────────────────────── -->
+  <footer class="footer">
+    <span>Stock Prediction Engine &mdash; local dashboard</span>
+    <span id="footerNote">Data sourced from CSV pipeline outputs</span>
+  </footer>
+
+  <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
+  <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

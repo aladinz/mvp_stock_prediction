@@ -1,0 +1,36 @@
+universe:
+  tickers:
+    - "AAPL"
+    - "MSFT"
+    - "GOOGL"
+    - "AMZN"
+    - "META"
+    - "TSLA"
+    - "NVDA"
+    - "JPM"
+    - "JNJ"
+    - "V"
+
+data:
+  raw_path: "data/raw"
+  processed_path: "data/processed"
+  predictions_path: "data/predictions"
+
+features:
+  return_windows: [1, 5, 10, 20]
+  ma_windows: [10, 20, 50]
+  rsi_period: 14
+  volume_ma_window: 20
+
+model:
+  type: "lightgbm"           # options: "lightgbm" | "logistic_regression"
+  train_start: "2022-01-01"
+  train_end: "2024-12-31"
+  test_start: "2025-01-01"
+  retrain_frequency: "weekly" # daily | weekly | monthly
+  model_path: "models/saved"
+
+pipeline:
+  log_path: "logs"
+  # Cron expression: 6:30 PM weekdays (after market close + data availability)
+  schedule_cron: "0 18 30 * * 1-5"
