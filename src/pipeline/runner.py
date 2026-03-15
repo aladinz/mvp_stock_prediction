@@ -24,6 +24,11 @@ from src.ingestion.fetcher import DataFetcher
 from src.models.predictor import Predictor
 from src.models.trainer import ModelTrainer
 
+try:
+    from stock_prediction_engine import dashboard_export as _dash_export
+except ImportError:
+    _dash_export = None
+
 logger = logging.getLogger(__name__)
 
 
@@ -32,9 +37,22 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
+_TICKER_FILE = Path(__file__).resolve().parent.parent.parent / "stock_prediction_list.txt"
+
+
 def load_config(path: str = "config/settings.yaml") -> dict:
     with open(path) as fh:
-        return yaml.safe_load(fh)
+        cfg = yaml.safe_load(fh)
+    # Override tickers from stock_prediction_list.txt when present
+    if _TICKER_FILE.exists():
+        tickers = [
+            line.strip().upper()
+            for line in _TICKER_FILE.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        if tickers:
+            cfg["universe"]["tickers"] = tickers
+    return cfg
 
 
 def setup_logging(log_path: str = "logs") -> None:
@@ -119,6 +137,9 @@ class Pipeline:
         )
         evaluator.save_metrics(metrics, path=f"{cfg['pipeline']['log_path']}/metrics.json")
 
+        if _dash_export:
+            _dash_export.export_metrics(metrics)
+
         logger.info("TRAINING PIPELINE COMPLETE")
         return metrics
 
@@ -159,6 +180,9 @@ class Pipeline:
         )
         preds = predictor.predict_latest(features)
         predictor.save_predictions(preds)
+
+        if _dash_export:
+            _dash_export.export_predictions(preds)
 
         logger.info("PREDICTION PIPELINE COMPLETE")
         return preds

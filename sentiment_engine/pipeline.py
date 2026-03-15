@@ -166,7 +166,7 @@ class SentimentPipeline:
         logger.info("Loaded %d recent headlines.", len(news_df))
 
         predictor = SentimentPredictor(model_path=self.model_path)
-        preds = predictor.predict(news_df)
+        preds = predictor.predict_latest(news_df)
 
         # Export predictions + feature snapshot of inference features
         export_predictions(preds)

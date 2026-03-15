@@ -905,15 +905,17 @@ function renderHeatmap() {
     // Sentiment overlay
     const sent  = state.sentimentByTicker[(r.ticker || "").toUpperCase()];
     const sentStr = sent ? sent.signal || "" : "";
-    const sentUp  = sentStr.toLowerCase().includes("buy");
+    const sentUp   = sentStr.toLowerCase().includes("buy");
     const sentDown = sentStr.toLowerCase().includes("sell");
-    const sentIcon = sentStr
-      ? (sentUp ? `<span class="heat-tile__sent heat-tile__sent--agree">📰 ${sentStr}</span>`
-        : sentDown ? `<span class="heat-tile__sent heat-tile__sent--disagree">📰 ${sentStr}</span>`
-        : `<span class="heat-tile__sent">📰 ${sentStr}</span>`)
-      : "";
     // Agreement badge when price & sentiment align
     const agree = sent && ((isUp && sentUp) || (!isUp && sentDown));
+    const sentIcon = sentStr
+      ? (agree
+          ? `<span class="heat-tile__sent heat-tile__sent--agree">📰 ${sentStr}</span>`
+          : (sentUp || sentDown)
+            ? `<span class="heat-tile__sent heat-tile__sent--disagree">📰 ${sentStr}</span>`
+            : `<span class="heat-tile__sent">📰 ${sentStr}</span>`)
+      : "";
     return `<div class="heat-tile heat-tile--${isUp ? "up" : "down"}${agree ? " heat-tile--confirm" : ""}" title="${sig.label} · Prob: ${isNaN(prob) ? "–" : (prob * 100).toFixed(0)}%${wrStr ? " · " + wrStr : ""}${sentStr ? " · Sentiment: " + sentStr : ""}">
       <div class="heat-tile__ticker">${esc(r.ticker || "–")}</div>
       <div class="heat-tile__arrow">${isUp ? "▲" : "▼"}</div>
@@ -932,14 +934,27 @@ function renderSentimentHeatmap() {
   const grid = document.getElementById("sentimentHeatGrid");
   if (!grid) return;
 
-  const tickers = Object.keys(state.sentimentByTicker);
-  if (!tickers.length) {
+  // Show all active tickers; insert a no-data tile for any without sentiment
+  const activeTickers = new Set(state.predictions.map(r => (r.ticker || "").toUpperCase()));
+  const sentTickers   = Object.keys(state.sentimentByTicker);
+  // All tickers to display: union of sentiment data ∩ active universe
+  const allTickers = [...activeTickers].sort();
+  if (!allTickers.length && !sentTickers.length) {
     grid.innerHTML = `<span style="color:var(--text-muted);font-size:13px;padding:8px 0">No sentiment data. Run: python -c "from sentiment_engine.pipeline import SentimentPipeline; SentimentPipeline().predict()"</span>`;
     return;
   }
 
-  grid.innerHTML = tickers.sort().map(ticker => {
-    const r       = state.sentimentByTicker[ticker];
+  grid.innerHTML = allTickers.map(ticker => {
+    const r = state.sentimentByTicker[ticker];
+    if (!r) {
+      // Ticker is in price universe but has no sentiment data
+      return `<div class="heat-tile heat-tile--neutral sent-tile" title="No sentiment data for ${ticker}">
+        <div class="heat-tile__ticker">${esc(ticker)}</div>
+        <div class="heat-tile__arrow">📰</div>
+        <div class="heat-tile__prob">–</div>
+        <div class="heat-tile__sig"><span class="sig-label sig--watch">No data</span></div>
+      </div>`;
+    }
     const signal  = r.signal || "Watch";
     const prob    = toNum(r.prob_up);
     const conf    = toNum(r.confidence);
@@ -976,17 +991,28 @@ function renderSentimentTable() {
   if (!tbody) return;
   const badge = document.getElementById("sentimentCount");
 
-  const rows = [...state.sentimentPredictions].sort((a, b) =>
-    String(b.date).localeCompare(String(a.date))
-  );
+  // Only show rows for tickers present in the current price-model universe
+  const activeTickers = new Set(state.predictions.map(r => (r.ticker || "").toUpperCase()));
+  const rows = [...state.sentimentPredictions]
+    .filter(r => activeTickers.size === 0 || activeTickers.has((r.ticker || "").toUpperCase()))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-  if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="table__empty">No sentiment predictions found. Run the sentiment pipeline to generate data.</td></tr>`;
+  // Tickers in active universe with no sentiment rows at all
+  const tickersWithData = new Set(rows.map(r => (r.ticker || "").toUpperCase()));
+  const missingTickers  = [...activeTickers].filter(t => !tickersWithData.has(t)).sort();
+
+  if (!rows.length && !missingTickers.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="table__empty">No sentiment predictions found. Run the sentiment pipeline to generate data.</td></tr>`;
     if (badge) badge.textContent = "No data";
     return;
   }
 
-  if (badge) badge.textContent = `${rows.length} predictions`;
+  if (badge) badge.textContent = `${rows.length} prediction${rows.length !== 1 ? "s" : ""}`;
+
+  const noDataRows = missingTickers.map(t => `<tr>
+    <td><span class="ticker-chip">${esc(t)}</span></td>
+    <td class="mono" colspan="7" style="color:var(--text-muted);font-style:italic">No news headlines available — add headlines to data/news/ and re-run.</td>
+  </tr>`).join("");
 
   tbody.innerHTML = rows.map(r => {
     const signal = r.signal || "Watch";
@@ -1021,7 +1047,7 @@ function renderSentimentTable() {
         </div>
       </td>
     </tr>`;
-  }).join("");
+  }).join("") + noDataRows;
 }
 
 /* ============================================================================

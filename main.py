@@ -17,6 +17,11 @@ import sys
 
 from src.pipeline.runner import Pipeline
 
+try:
+    from sentiment_engine.pipeline import SentimentPipeline as _SentimentPipeline
+except Exception:
+    _SentimentPipeline = None
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -54,6 +59,13 @@ def main(argv: list[str] | None = None) -> int:
         print("\n✓ Predictions generated")
         if not preds.empty:
             print(preds.head(10).to_string(index=False))
+
+    if args.mode in ("predict", "full") and _SentimentPipeline is not None:
+        try:
+            _SentimentPipeline().predict()
+            print("\n✓ Sentiment predictions updated")
+        except Exception as exc:
+            print(f"\n⚠ Sentiment pipeline skipped: {exc}")
 
     return 0
 

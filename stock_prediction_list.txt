@@ -1,0 +1,16 @@
+# Stock Prediction Universe
+# -------------------------
+# One ticker symbol per line (5–10 recommended).
+# Lines starting with # are treated as comments and ignored.
+# Remove or edit entries below to customise your prediction universe.
+# The pipeline will fall back to its built-in defaults if this file is absent.
+
+AAPL
+MSFT
+GOOGL
+AMZN
+META
+NVDA
+TSLA
+MU
+VRT
