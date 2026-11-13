@@ -1,6 +1,7 @@
 # Stock Prediction Engine
 
-A minimal, scalable batch pipeline for predicting next-day US equity return direction (up/down).
+A batch pipeline for predicting next-day US equity return direction (up/down),
+with a news sentiment engine and a local dashboard.
 
 ---
 
@@ -11,8 +12,8 @@ A minimal, scalable batch pipeline for predicting next-day US equity return dire
 | **Prediction problem** | Binary classification – predict `sign(close[T+1] / close[T] − 1)` |
 | **Target variable** | `1` = up day, `0` = down day |
 | **Prediction horizon** | Next trading day (T+1) |
-| **Universe** | Configurable list of US equities (default: 10 large-caps) |
-| **Pipeline schedule** | Daily batch at 18:30 after NYSE close; weekly retraining Sunday 02:00 |
+| **Universe** | Configurable US equities in `stock_prediction_list.txt` |
+| **Pipeline schedule** | Weekday predictions at 18:30 and Sunday retraining at 02:00, in local time |
 
 ---
 
@@ -21,7 +22,7 @@ A minimal, scalable batch pipeline for predicting next-day US equity return dire
 ```
 [Data Ingestion]  →  [Feature Engineering]  →  [Model Training]  →  [Prediction]  →  [Evaluation]
       ↓                       ↓                        ↓                  ↓                ↓
- yfinance / CSV        13 technical indicators    LightGBM / LR     Ranked CSV       AUC-ROC, F1
+ yfinance / CSV        Technical indicators       LightGBM / LR     Ranked CSV       AUC-ROC, F1
 ```
 
 | Component | Module | Responsibility |
@@ -33,6 +34,8 @@ A minimal, scalable batch pipeline for predicting next-day US equity return dire
 | Evaluation | `src/evaluation/evaluator.py` | Accuracy, AUC-ROC, F1 over held-out test window |
 | Pipeline Orchestration | `src/pipeline/runner.py` | Chain all steps for train and predict runs |
 | Scheduler | `src/pipeline/scheduler.py` | `schedule`-based daily/weekly job runner |
+| News Sentiment | `sentiment_engine/pipeline.py` | Score headlines, train a sentiment model, and export predictions |
+| Local Dashboard | `dashboard/index.html` | Display predictions, metrics, backtests, and sentiment data from CSV files |
 
 ---
 
@@ -52,11 +55,11 @@ A minimal, scalable batch pipeline for predicting next-day US equity return dire
 
 ---
 
-## Features Used (13 predictors)
+## Features Used (15 predictors with default settings)
 
 | Group | Feature | Description |
 |-------|---------|-------------|
-| Momentum | `return_Nd` | Past N-day log return (N = 1, 5, 10, 20) |
+| Momentum | `return_Nd` | Past N-day percentage return (N = 1, 5, 10, 20) |
 | Trend | `price_maN_ratio` | `close / MA(N) − 1` (N = 10, 20, 50) |
 | Oscillator | `rsi` | Wilder RSI(14) |
 | Volatility | `volatility_10d`, `volatility_20d` | Rolling realised vol |
@@ -69,18 +72,23 @@ A minimal, scalable batch pipeline for predicting next-day US equity return dire
 ## Project Directory Structure
 
 ```
-stock_prediction_engine/
+Stock_Prediction_Engine/
 ├── config/
 │   └── settings.yaml           # Universe, feature, model, and schedule config
 │
 ├── data/                       # Auto-created at runtime (git-ignored)
 │   ├── raw/                    # Cached OHLCV CSVs (one per ticker)
+│   ├── news/                   # Input headline CSVs for sentiment
 │   ├── processed/              # Reserved for future feature store
 │   └── predictions/            # Daily prediction output CSVs
 │
+├── dashboard/                  # Browser dashboard and dashboard data CSVs
 ├── logs/                       # Execution logs + metrics.json (git-ignored)
 ├── models/
 │   └── saved/                  # Serialised model .pkl files (git-ignored)
+├── sentiment_engine/           # News sentiment pipeline
+├── shared/                     # Shared paths, logging, and validation
+├── stock_prediction_engine/    # Alternative price pipeline and dashboard exports
 │
 ├── src/
 │   ├── ingestion/
@@ -103,6 +111,7 @@ stock_prediction_engine/
 ├── .gitignore
 ├── main.py                     # CLI entry point
 ├── requirements.txt
+├── stock_prediction_list.txt   # One ticker per line
 └── README.md
 ```
 
@@ -123,22 +132,72 @@ stock_prediction_engine/
 
 ## Quick Start
 
-```bash
-# 1. Install dependencies
-pip install -r requirements.txt
+Run commands from the project root. On Windows PowerShell, create and activate
+a virtual environment (if you already have a working environment, activate it
+instead):
 
-# 2. Train the model (downloads data, trains, evaluates)
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+In VS Code, select the same interpreter with **Python: Select Interpreter** and
+open a new terminal. If an existing environment reports that its Python
+executable cannot be found, activate a working environment or create a new one
+with a different name rather than overwriting the old environment.
+
+```powershell
+# Train the model (downloads data, trains, evaluates)
 python main.py train
 
-# 3. Generate today's predictions (requires a trained model)
+# Generate today's predictions (requires a trained model)
 python main.py predict
 
-# 4. Full run: train then predict
+# Full run: train then predict
 python main.py full
 
-# 5. Run the scheduler (daily predictions + weekly retraining)
+# Run the scheduler (weekday predictions + weekly retraining)
 python -m src.pipeline.scheduler
 ```
+
+The scheduler runs only while its terminal remains open. Press `Ctrl+C` to stop
+it. Its schedule uses the computer's local time, not necessarily New York time.
+
+### Open the dashboard
+
+In a separate terminal with the working environment activated, run:
+
+```powershell
+python -m http.server 8181 --bind 127.0.0.1 --directory dashboard
+```
+
+Open [http://127.0.0.1:8181](http://127.0.0.1:8181). Keep the server terminal
+open; press `Ctrl+C` to stop it. The scheduler and dashboard server are separate
+processes. If the browser reports a refused connection, check that the server
+command is still running. Serve the dashboard over HTTP rather than opening the
+HTML file directly so it can load its CSV data.
+
+Training exports evaluation metrics to `dashboard/data/metrics.csv`, and
+prediction exports price predictions to `dashboard/data/predictions.csv`.
+The dashboard also reads backtest, equity curve, ticker win-rate, and sentiment
+CSVs from `dashboard/data/`; these require their corresponding data-producing
+workflows and may not be updated by the main price pipeline.
+
+### News sentiment
+
+Put headline CSV files in `data/news/` with at least `date`, `ticker`, and
+`headline` columns. Sentiment training also requires price data in `data/raw/`;
+configure its date ranges in `sentiment_engine/config.py`. Train the sentiment
+model separately:
+
+```powershell
+python -c "from sentiment_engine.pipeline import SentimentPipeline; SentimentPipeline().train()"
+```
+
+`python main.py predict` and `python main.py full` also attempt sentiment
+prediction when the sentiment engine is available. If news or a trained
+sentiment model is unavailable, sentiment results may be empty or skipped.
 
 ### Run tests
 
@@ -149,6 +208,10 @@ pytest tests/ -v
 ---
 
 ## Configuration (`config/settings.yaml`)
+
+`stock_prediction_list.txt` takes precedence over the YAML ticker list when it
+contains entries. Edit that file to change the universe; blank lines and lines
+starting with `#` are ignored. If it is absent or empty, the YAML list is used.
 
 ```yaml
 universe:
@@ -172,7 +235,7 @@ features:
 
 | Extension | Where to change |
 |-----------|-----------------|
-| Larger universe (S&P 500) | `config/settings.yaml` → `universe.tickers` |
+| Larger universe (S&P 500) | `stock_prediction_list.txt` (or `config/settings.yaml` if the file is absent or empty) |
 | New features | `src/features/engineer.py` → `build_features()` |
 | New model types | `src/models/trainer.py` → `train()` |
 | Fundamental / alt data | Add `src/ingestion/fundamental_fetcher.py` |
