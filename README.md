@@ -169,14 +169,15 @@ it. Its schedule uses the computer's local time, not necessarily New York time.
 In a separate terminal with the working environment activated, run:
 
 ```powershell
-python -m http.server 8181 --bind 127.0.0.1 --directory dashboard
+python start_dashboard.py
 ```
 
-Open [http://127.0.0.1:8181](http://127.0.0.1:8181). Keep the server terminal
-open; press `Ctrl+C` to stop it. The scheduler and dashboard server are separate
-processes. If the browser reports a refused connection, check that the server
-command is still running. Serve the dashboard over HTTP rather than opening the
-HTML file directly so it can load its CSV data.
+The script selects an available local port and opens the dashboard in your
+browser. If the browser does not open, visit the URL printed in the terminal.
+Keep the terminal open; press `Ctrl+C` to stop the server. The scheduler and
+dashboard server are separate processes. If the browser reports a refused
+connection, check that the server command is still running. Serve the dashboard
+over HTTP rather than opening the HTML file directly so it can load its CSV data.
 
 Training exports evaluation metrics to `dashboard/data/metrics.csv`, and
 prediction exports price predictions to `dashboard/data/predictions.csv`.
