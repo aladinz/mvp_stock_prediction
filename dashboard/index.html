@@ -273,6 +273,14 @@
             <span class="badge badge--info" id="predCount">–</span>
           </div>
         </div>
+        <p id="predsStatus" role="status" aria-live="polite">Loading watchlist…</p>
+        <p style="font-size:12px;color:var(--text-muted)">
+          Current watchlist forecasts target the next trading close after the listed
+          price-data date, not necessarily tomorrow. The latest daily bar may be
+          incomplete. Signals are heuristic, not investment advice. Score distance
+          is the model score's scaled distance from 50%, not calibrated confidence.
+          Holdout accuracy is historical and does not guarantee future results.
+        </p>
 
         <!-- Controls -->
         <div class="table-controls">
@@ -282,8 +290,8 @@
             <option value="up">&#9650; Up</option>
             <option value="down">&#9660; Down</option>
           </select>
-          <select class="input select" id="confFilter" aria-label="Filter by confidence">
-            <option value="">All confidence</option>
+          <select class="input select" id="confFilter" aria-label="Filter by score distance">
+            <option value="">All score distances</option>
             <option value="high">High (&gt; 0.5)</option>
             <option value="medium">Medium (0.25–0.5)</option>
             <option value="low">Low (&lt; 0.25)</option>
@@ -296,13 +304,13 @@
             <thead>
               <tr>
                 <th class="sortable" data-col="ticker">Ticker <span class="sort-icon">⇅</span></th>
-                <th class="sortable" data-col="date">Date <span class="sort-icon">⇅</span></th>
-                <th class="sortable" data-col="pred_date">Pred Date <span class="sort-icon">⇅</span></th>
+                <th class="sortable" data-col="date">Price Data Date <span class="sort-icon">⇅</span></th>
+                <th>Horizon</th>
                 <th class="sortable" data-col="direction">Direction <span class="sort-icon">⇅</span></th>
                 <th>Signal</th>
                 <th class="sortable" data-col="prob_up">Prob Up <span class="sort-icon">⇅</span></th>
-                <th>Ticker Win Rate</th>
-                <th class="sortable" data-col="confidence">Confidence <span class="sort-icon">⇅</span></th>
+                <th class="sortable" data-col="holdout_accuracy">Holdout Accuracy <span class="sort-icon">⇅</span></th>
+                <th class="sortable" data-col="confidence">Score Distance <span class="sort-icon">⇅</span></th>
               </tr>
             </thead>
             <tbody id="predsBody">
@@ -437,6 +445,6 @@
   <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
-  <script src="app.js?v=evaluation-3"></script>
+  <script src="app.js?v=watchlist-table-1"></script>
 </body>
 </html>

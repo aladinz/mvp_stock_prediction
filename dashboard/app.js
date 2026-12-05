@@ -32,6 +32,7 @@ const DATA = {
 /* ── Application state ──────────────────────────────────────────────────── */
 const state = {
   predictions: [],
+  watchlistPredictions: [],
   metrics:     [],
   backtest:    [],
   tickerWinrate: {},  // { TICKER: { win_rate, wins, total_trades } }
@@ -47,6 +48,7 @@ let forecastQueue = Promise.resolve();
 let watchlistRun = null;
 let watchlistRefreshRequested = false;
 let watchlistTickers = null;
+let watchlistErrors = {};
 let sentimentQueue = Promise.resolve();
 let sentimentWatchlistRun = null;
 let recentSentiment = {};
@@ -224,6 +226,61 @@ function renderForecast(data) {
     `</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
+function updateWatchlistForecast(forecast) {
+  if (!watchlistTickers || !watchlistTickers.includes(forecast.ticker)) return;
+  const next = forecast.forecasts.find(f => f.trading_days === 1);
+  if (!next) throw new Error(`No one-day forecast returned for ${forecast.ticker}.`);
+  const row = {
+    ticker: forecast.ticker,
+    date: forecast.as_of,
+    direction: next.prob_up >= 0.5 ? "up" : "down",
+    prob_up: next.prob_up,
+    confidence: Math.abs(next.prob_up - 0.5) * 2,
+    holdout_accuracy: next.holdout_accuracy,
+    holdout_samples: next.holdout_samples,
+    forecast,
+  };
+  state.watchlistPredictions = state.watchlistPredictions.filter(r => r.ticker !== row.ticker);
+  state.watchlistPredictions.push(row);
+  const hadError = Object.hasOwn(watchlistErrors, row.ticker);
+  delete watchlistErrors[row.ticker];
+  renderWatchlistForecasts();
+  renderPredictionsTable();
+  if (hadError && !watchlistRun) showWatchlistResult();
+}
+
+function renderWatchlistForecasts() {
+  const grid = document.getElementById("watchlistGrid");
+  grid.innerHTML = "";
+  for (const ticker of watchlistTickers || []) {
+    const row = state.watchlistPredictions.find(r => r.ticker === ticker);
+    if (!row) continue;
+    const isUp = row.direction === "up";
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = `heat-tile heat-tile--${isUp ? "up" : "down"}`;
+    tile.title = "Show all forecast horizons";
+    tile.innerHTML = `<div class="heat-tile__ticker">${esc(row.ticker)}</div>` +
+      `<div class="heat-tile__arrow">${isUp ? "▲" : "▼"}</div>` +
+      `<div class="heat-tile__prob">${(row.prob_up * 100).toFixed(1)}% up</div>` +
+      `<div class="heat-tile__sig">Data: ${esc(row.date)}</div>`;
+    tile.addEventListener("click", () => renderForecast(row.forecast));
+    grid.appendChild(tile);
+  }
+}
+
+function setWatchlistStatus(message) {
+  document.getElementById("watchlistStatus").textContent = message;
+  document.getElementById("predsStatus").textContent = message;
+}
+
+function showWatchlistResult() {
+  const failed = Object.entries(watchlistErrors).map(([ticker, error]) => `${ticker}: ${error}`);
+  setWatchlistStatus(failed.length
+    ? `Watchlist finished with errors: ${failed.join("; ")}`
+    : "Watchlist forecasts updated. Select a ticker to see all horizons.");
+}
+
 document.getElementById("forecastForm").addEventListener("submit", async event => {
   event.preventDefault();
   const ticker = document.getElementById("forecastTicker").value.trim().toUpperCase();
@@ -233,7 +290,9 @@ document.getElementById("forecastForm").addEventListener("submit", async event =
   result.textContent = `Calculating ${ticker}…`;
   lookupSentiment(ticker);
   try {
-    renderForecast(await requestForecast(ticker));
+    const forecast = await requestForecast(ticker);
+    updateWatchlistForecast(forecast);
+    renderForecast(forecast);
   } catch (error) {
     result.textContent = `Could not forecast ${ticker}: ${error.message}`;
   } finally {
@@ -244,48 +303,47 @@ document.getElementById("forecastForm").addEventListener("submit", async event =
 async function updateWatchlist() {
   if (watchlistRun) {
     watchlistRefreshRequested = true;
+    watchlistTickers = null;
+    state.watchlistPredictions = [];
+    renderWatchlistForecasts();
+    renderPredictionsTable();
+    setWatchlistStatus("Refresh queued; waiting for the current request…");
     return watchlistRun;
   }
   watchlistRun = (async () => {
-    const status = document.getElementById("watchlistStatus");
-    const grid = document.getElementById("watchlistGrid");
-    grid.innerHTML = "";
+    watchlistTickers = null;
+    state.watchlistPredictions = [];
+    watchlistErrors = {};
+    renderWatchlistForecasts();
+    renderPredictionsTable();
+    setWatchlistStatus("Loading watchlist…");
     try {
       const response = await fetch("./api/watchlist", { cache: "no-store" });
       if (!response.ok) throw new Error(`Watchlist request failed (${response.status}).`);
       const data = await response.json();
+      if (watchlistRefreshRequested) return;
       watchlistTickers = data.tickers;
       renderHeatmap();
       renderSentimentTable();
       updateSentimentWatchlist(watchlistTickers);
-      const failed = [];
       for (let i = 0; i < watchlistTickers.length; i++) {
         const ticker = watchlistTickers[i];
-        status.textContent = `Calculating ${ticker} (${i + 1}/${watchlistTickers.length})…`;
+        setWatchlistStatus(`Calculating ${ticker} (${i + 1}/${watchlistTickers.length})…`);
         try {
           const forecast = await requestForecast(ticker);
-          const next = forecast.forecasts[0];
-          const isUp = next.prob_up >= 0.5;
-          const tile = document.createElement("button");
-          tile.type = "button";
-          tile.className = `heat-tile heat-tile--${isUp ? "up" : "down"}`;
-          tile.title = "Show all forecast horizons";
-          tile.innerHTML = `<div class="heat-tile__ticker">${esc(forecast.ticker)}</div>` +
-            `<div class="heat-tile__arrow">${isUp ? "▲" : "▼"}</div>` +
-            `<div class="heat-tile__prob">${(next.prob_up * 100).toFixed(1)}% up</div>` +
-            `<div class="heat-tile__sig">Data: ${esc(forecast.as_of)}</div>`;
-          tile.addEventListener("click", () => renderForecast(forecast));
-          grid.appendChild(tile);
+          if (watchlistRefreshRequested) return;
+          if (forecast.ticker !== ticker) throw new Error(`Unexpected ticker returned for ${ticker}.`);
+          updateWatchlistForecast(forecast);
         } catch (error) {
-          failed.push(`${ticker}: ${error.message}`);
+          if (watchlistRefreshRequested) return;
+          watchlistErrors[ticker] = error.message;
         }
       }
-      status.textContent = failed.length
-        ? `Watchlist finished with errors: ${failed.join("; ")}`
-        : "Watchlist forecasts updated. Select a ticker to see all horizons.";
+      showWatchlistResult();
     } catch (error) {
+      if (watchlistRefreshRequested) return;
       watchlistTickers = null;
-      status.textContent = `Watchlist unavailable: ${error.message}. Start the dashboard with python start_dashboard.py.`;
+      setWatchlistStatus(`Watchlist unavailable: ${error.message}. Start the dashboard with python start_dashboard.py.`);
       document.getElementById("sentimentStatus").textContent = `Watchlist unavailable: ${error.message}.`;
     }
     renderHeatmap();
@@ -400,9 +458,8 @@ async function loadAll() {
     if (r.ticker) state.sentimentSnapshot[r.ticker.trim().toUpperCase()] = r;
   });
 
-  // Sort predictions by confidence descending by default
+  // Sort historical batch predictions for the separate saved-export heatmap.
   state.predictions.sort((a, b) => toNum(b.confidence) - toNum(a.confidence));
-  state.predsFiltered = [...state.predictions];
 
   renderAll();
   updateTimestamp();
@@ -434,7 +491,7 @@ function renderPredictionsTable() {
   applyPredFilters();
   renderPredRows();
   document.getElementById("predCount").textContent =
-    state.predictions.length ? `${state.predictions.length} tickers` : "No data";
+    state.watchlistPredictions.length ? `${state.watchlistPredictions.length} tickers` : "No data";
 }
 
 function applyPredFilters() {
@@ -442,7 +499,7 @@ function applyPredFilters() {
   const dir    = document.getElementById("dirFilter").value;
   const conf   = document.getElementById("confFilter").value;
 
-  state.predsFiltered = state.predictions.filter(row => {
+  state.predsFiltered = state.watchlistPredictions.filter(row => {
     if (search && !row.ticker?.toLowerCase().includes(search)) return false;
     if (dir && row.direction !== dir) return false;
     if (conf) {
@@ -457,11 +514,9 @@ function applyPredFilters() {
   // Re-sort
   const { sortCol, sortDir } = state;
   state.predsFiltered.sort((a, b) => {
-    const av = a[sortCol] || "", bv = b[sortCol] || "";
-    const an = toNum(av), bn = toNum(bv);
-    const cmp = isNaN(an) || isNaN(bn)
-      ? av.localeCompare(bv)
-      : an - bn;
+    const av = a[sortCol] ?? "", bv = b[sortCol] ?? "";
+    const numeric = ["prob_up", "confidence", "holdout_accuracy"].includes(sortCol);
+    const cmp = numeric ? toNum(av) - toNum(bv) : String(av).localeCompare(String(bv));
     return sortDir === "asc" ? cmp : -cmp;
   });
 }
@@ -472,7 +527,7 @@ function renderPredRows() {
   const rows    = state.predsFiltered;
 
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="table__empty">No predictions match your filters.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="table__empty">${state.watchlistPredictions.length ? "No predictions match your filters." : "No current watchlist forecasts available."}</td></tr>`;
     showing.textContent = "";
     return;
   }
@@ -483,17 +538,13 @@ function renderPredRows() {
     const conf  = toNum(r.confidence);
     const confPct = Math.round(conf * 100);
     const sig   = signalLabel(r);
-    const days  = daysUntil(r.pred_date);
-    const wr    = state.tickerWinrate[(r.ticker || "").toUpperCase()];
-    const wrVal = wr ? toNum(wr.win_rate) : NaN;
-    const wrCls = isNaN(wrVal) ? "" : wrVal >= 0.6 ? "prob-up" : wrVal < 0.5 ? "prob-down" : "";
-    const wrTip = wr ? `${wr.wins}/${wr.total_trades} correct since ${wr.test_start}` : "";
+    const accuracy = toNum(r.holdout_accuracy);
 
     return `
       <tr>
         <td><span class="ticker-chip">${esc(r.ticker || "–")}</span></td>
         <td class="mono">${esc(r.date || "–")}</td>
-        <td class="mono">${esc(r.pred_date || "–")}${days ? `<span class="days-badge ${days.cls}">${days.text}</span>` : ""}</td>
+        <td>1 trading day</td>
         <td>
           <span class="pill pill--${isUp ? "up" : "down"}">
             ${isUp ? "▲ Up" : "▼ Down"}
@@ -506,8 +557,8 @@ function renderPredRows() {
           </span>
         </td>
         <td>
-          <span class="${wrCls}" title="${wrTip}">
-            ${isNaN(wrVal) ? "–" : (wrVal * 100).toFixed(1) + "%"}
+          <span title="Historical holdout: ${r.holdout_samples} observations">
+            ${isNaN(accuracy) ? "–" : (accuracy * 100).toFixed(1) + "%"}
           </span>
         </td>
         <td>
@@ -521,7 +572,7 @@ function renderPredRows() {
       </tr>`;
   }).join("");
 
-  showing.textContent = `Showing ${rows.length} of ${state.predictions.length} predictions`;
+  showing.textContent = `Showing ${rows.length} of ${state.watchlistPredictions.length} predictions`;
 }
 
 /* ── Sort header click ──────────────────────────────────────────────────── */
@@ -539,7 +590,7 @@ document.querySelectorAll("#predsTable th.sortable").forEach(th => {
       h.classList.remove("sort-asc", "sort-desc");
     });
     th.classList.add(state.sortDir === "asc" ? "sort-asc" : "sort-desc");
-    renderPredRows();
+    renderPredictionsTable();
   });
 });
 
@@ -1039,17 +1090,16 @@ function renderSentimentTable() {
 function exportPredictionsCSV() {
   const rows = state.predsFiltered;
   if (!rows.length) { showToast("No data to export", "error"); return; }
-  const headers = ["Ticker", "Date", "Pred Date", "Signal", "Direction", "Prob Up %", "Ticker Win Rate %", "Confidence %"];
+  const headers = ["Ticker", "Price Data Date", "Horizon Trading Days", "Signal", "Direction", "Prob Up %", "Holdout Accuracy %", "Score Distance %", "Holdout Samples"];
   const lines   = [headers.join(",")];
   rows.forEach(r => {
     const sig = signalLabel(r);
-    const wr  = state.tickerWinrate[(r.ticker || "").toUpperCase()];
-    const wrVal = wr ? (toNum(wr.win_rate) * 100).toFixed(1) : "";
     lines.push([
-      r.ticker, r.date, r.pred_date, sig.label, r.direction,
+      r.ticker, r.date, 1, sig.label, r.direction,
       isNaN(toNum(r.prob_up))    ? "" : (toNum(r.prob_up)    * 100).toFixed(1),
-      wrVal,
+      isNaN(toNum(r.holdout_accuracy)) ? "" : (toNum(r.holdout_accuracy) * 100).toFixed(1),
       isNaN(toNum(r.confidence)) ? "" : (toNum(r.confidence) * 100).toFixed(0),
+      r.holdout_samples,
     ].join(","));
   });
   const blob = new Blob([lines.join("\n")], { type: "text/csv" });

@@ -187,6 +187,15 @@ to see all four horizons. Requests run one at a time; downloading history and
 training can take a while. Invalid symbols, missing data and insufficient
 history are reported in the dashboard.
 
+The Next-Day Predictions table and its CSV export use those current watchlist
+forecasts, not the older batch predictions. The listed date is the latest
+available price-data date; the target is the following trading close, which
+may already have passed if the data is stale. Holdout accuracy belongs to the
+same ticker-specific one-day model. The score distance is the scaled distance
+of the up score from 50%, not calibrated confidence; signal labels are
+heuristics, not investment advice. Failed tickers are reported instead of
+silently showing old predictions.
+
 The interactive forecasts train a separate ticker-specific model for 1, 5, 10
 and 21 trading days using up to five years of daily price history. Each predicts
 whether the closing price at that horizon exceeds the latest available close.
