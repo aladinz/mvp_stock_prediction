@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from src.models import interactive
+from src.evaluation import interactive_backtest
 
 
 @pytest.fixture
@@ -109,3 +110,52 @@ def test_insufficient_history_and_invalid_ticker(prices, config):
         interactive.forecast_history("TEST", prices.iloc[:100], config)
     with pytest.raises(ValueError, match="valid Yahoo Finance"):
         interactive.forecast_ticker("../BAD", config)
+
+
+def test_backtest_executes_next_open_and_charges_entry_and_final_exit(monkeypatch):
+    monkeypatch.setattr(interactive_backtest, "BACKTEST_TRANSACTION_COST", 0.001)
+    dates = pd.date_range("2026-01-01", periods=6, freq="B")
+    opens = [90.0, 100.0, 110.0, 99.0, 108.9, 100.0]
+    prices = pd.DataFrame({"open": opens}, index=dates)
+    signals = pd.Series([1, 1, 0, 1, 1], index=dates[:5])
+
+    result = interactive_backtest.backtest_holdout(prices, signals)
+    expected_equity = 0.999 * 1.1 * 0.9 * 0.999 * 0.999 * (100 / 108.9) * 0.999
+    assert result["cumulative_return"] == pytest.approx(expected_equity - 1)
+    assert result["benchmark_return"] == pytest.approx(0)
+    assert result["total_trades"] == 4
+    assert result["n_days"] == 4
+    assert result["start"] == dates[1].date().isoformat()
+    assert result["end"] == dates[5].date().isoformat()
+    assert result["annualised_return"] == pytest.approx(expected_equity ** (252 / 4) - 1)
+    assert result["win_rate"] == pytest.approx(0.25)
+
+
+def test_backtest_goes_to_cash_for_missing_signals_and_rejects_bad_prices(monkeypatch):
+    monkeypatch.setattr(interactive_backtest, "BACKTEST_TRANSACTION_COST", 0.001)
+    dates = pd.date_range("2026-01-01", periods=6, freq="B")
+    prices = pd.DataFrame({"open": [100.0] * 6}, index=dates)
+    signals = pd.Series([1, 1], index=dates[[0, 2]])
+    result = interactive_backtest.backtest_holdout(prices, signals)
+    assert result["total_trades"] == 4
+    assert result["cumulative_return"] == pytest.approx(0.999 ** 4 - 1)
+    prices.loc[dates[2], "open"] = np.nan
+    with pytest.raises(ValueError, match="positive opening prices"):
+        interactive_backtest.backtest_holdout(prices, signals)
+
+
+def test_backtest_all_cash_has_no_trades_and_undefined_sharpe():
+    dates = pd.date_range("2026-01-01", periods=5, freq="B")
+    prices = pd.DataFrame({"open": [100.0, 101.0, 99.0, 100.0, 102.0]}, index=dates)
+    result = interactive_backtest.backtest_holdout(prices, pd.Series([0, 0, 0], index=dates[:3]))
+    assert result["total_trades"] == 0
+    assert result["cumulative_return"] == 0
+    assert result["max_drawdown"] == 0
+    assert result["sharpe_ratio"] is None
+
+
+def test_forecast_includes_backtest_and_actual_computation_time(prices, config):
+    result = interactive.forecast_history("TEST", prices, config)
+    assert pd.Timestamp(result["computed_at"]).tz is not None
+    assert result["backtest"]["end"] == result["as_of"]
+    assert result["backtest"]["n_days"] == result["forecasts"][0]["holdout_samples"] - 1

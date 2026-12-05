@@ -18,7 +18,6 @@
   The dashboard reads CSV files from ./data/:
     predictions.csv              – next-day directional predictions per ticker
     metrics.csv                  – model evaluation history (accuracy, AUC-ROC, etc.)
-    backtest.csv                 – backtest performance summary over time
     ticker_winrate.csv           – per-ticker historical win rate
     sentiment_predictions.csv   – news-sentiment directional predictions
     sentiment_feature_snapshot.csv – latest VADER/FinBERT features per ticker
@@ -330,9 +329,14 @@
       <!-- Model performance ─────────────────────────────────────────────────── -->
       <div class="panel">
         <div class="panel__head">
-          <h2 class="panel__title"><span class="panel__title-icon">⚡</span>Historical Batch Model Performance</h2>
+          <h2 class="panel__title"><span class="panel__title-icon">⚡</span>Selected Ticker Model Performance</h2>
           <span class="panel__badge" id="metricsBadge"></span>
         </div>
+        <p style="font-size:12px;color:var(--text-muted)">
+          Select a watchlist tile or forecast another ticker. Results are one-day
+          chronological holdout estimates, not realized future accuracy.
+        </p>
+        <p id="metricsContext" role="status" style="font-size:12px;color:var(--text-muted)">Waiting for a current forecast.</p>
         <div class="metrics-grid" id="metricsGrid">
           <div class="metric-item metric-item--skeleton"></div>
           <div class="metric-item metric-item--skeleton"></div>
@@ -340,19 +344,24 @@
           <div class="metric-item metric-item--skeleton"></div>
           <div class="metric-item metric-item--skeleton"></div>
         </div>
-        <!-- Accuracy history chart (bar) -->
-        <div class="chart-wrap chart-wrap--sm" style="margin-top: 1.5rem;">
-          <canvas id="accuracyChart" role="img" aria-label="Accuracy over time bar chart"></canvas>
-          <div class="chart-empty hidden" id="accuracyEmpty">No accuracy history yet.</div>
-        </div>
       </div>
 
       <!-- Backtest results ──────────────────────────────────────────────────── -->
       <div class="panel">
         <div class="panel__head">
-          <h2 class="panel__title"><span class="panel__title-icon">🎯</span>Backtest Results</h2>
+          <h2 class="panel__title"><span class="panel__title-icon">🎯</span>Selected Ticker Backtest</h2>
           <span class="panel__badge" id="backtestBadge"></span>
         </div>
+        <p style="font-size:12px;color:var(--text-muted)">
+          Out-of-sample simulation: after each close, hold the ticker if the
+          one-day model predicts up; otherwise hold cash. Trades execute at the
+          next open using adjusted prices; missing signals hold cash. Costs are
+          charged on entry and exit, with no slippage. Buy-and-hold excludes fees.
+          Win rate is the share of all simulated days with positive net returns.
+          The model's predicted target is close-to-close, not open-to-open.
+          Hypothetical results are not a guarantee or investment advice.
+        </p>
+        <p id="backtestContext" role="status" style="font-size:12px;color:var(--text-muted)">Waiting for a current forecast.</p>
         <ul class="stat-list" id="backtestStats">
           <li class="stat-list__empty">Loading backtest data…</li>
         </ul>
@@ -413,6 +422,10 @@
         </div>
         <h3>Historical batch-model evaluations</h3>
         <p style="font-size:12px;color:var(--text-muted)">Saved separately from the interactive models. These older results may be stale and are not directly comparable.</p>
+        <div class="chart-wrap chart-wrap--sm" style="margin: 1.5rem 0;">
+          <canvas id="accuracyChart" role="img" aria-label="Historical batch accuracy over time bar chart"></canvas>
+          <div class="chart-empty hidden" id="accuracyEmpty">No batch accuracy history yet.</div>
+        </div>
         <div class="table-wrap" role="region" aria-label="Historical batch evaluation history" tabindex="0">
           <table class="table" id="metricsTable">
             <thead>
@@ -439,12 +452,12 @@
   <!-- ── FOOTER ───────────────────────────────────────────────────────────── -->
   <footer class="footer">
     <span>Stock Prediction Engine &mdash; local dashboard</span>
-    <span id="footerNote">Data sourced from CSV pipeline outputs</span>
+    <span id="footerNote">Interactive forecasts and saved historical exports</span>
   </footer>
 
   <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
-  <script src="app.js?v=watchlist-table-1"></script>
+  <script src="app.js?v=current-cards-1"></script>
 </body>
 </html>

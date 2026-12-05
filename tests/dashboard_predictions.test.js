@@ -25,6 +25,8 @@ function dashboard() {
       removeChild() {},
       click() {},
       querySelector() { return element(); },
+      getContext() { return { clearRect() {}, beginPath() {}, arc() {}, stroke() {}, fillText() {} }; },
+      width: 180, height: 100,
     };
   }
   const document = {
@@ -84,10 +86,18 @@ function dashboard() {
 
 function forecast(ticker, probUp, accuracy, date = "2026-12-04") {
   return {
-    ticker, as_of: date,
+    ticker, as_of: date, computed_at: "2026-12-05T16:19:00Z",
+    backtest: {
+      start: "2025-12-01", end: date, transaction_cost: 0.001, risk_free_rate: 0.05,
+      cumulative_return: 0.12, benchmark_return: 0.09, annualised_return: 0.1,
+      annualised_vol: 0.2, sharpe_ratio: 0.25, max_drawdown: -0.05,
+      win_rate: 0.54, total_trades: 40, n_days: 200,
+    },
     forecasts: [
       { trading_days: 5, prob_up: 0.99, holdout_accuracy: 0.99, holdout_samples: 20 },
-      { trading_days: 1, prob_up: probUp, holdout_accuracy: accuracy, holdout_samples: 30 },
+      { trading_days: 1, prob_up: probUp, holdout_accuracy: accuracy, holdout_samples: 30,
+        holdout_precision: 0.5, holdout_recall: 0.6, holdout_f1: 0.55, holdout_auc_roc: 0.65,
+        holdout_start: "2025-11-30", holdout_end: "2026-12-03", holdout_outcome_end: date },
     ],
   };
 }
@@ -110,6 +120,15 @@ test("watchlist forecasts replace batch predictions, with filters, sorting and e
   assert.match(app.el("predsStatus").textContent, /HOOD: No price data/);
   assert.equal(app.el("predCount").textContent, "2 tickers");
   assert.equal(app.run("state.predictions[0].ticker"), "STALE");
+  assert.match(app.el("metricsContext").textContent, /AMZN/);
+  assert.match(app.el("backtestContext").textContent, /AMZN/);
+  assert.match(app.el("metricsGrid").innerHTML, /70\.0%/);
+  assert.equal(app.el("metricsBadge").textContent, app.el("backtestBadge").textContent);
+  assert.match(app.el("backtestStats").innerHTML, /Buy & Hold \(no fees\)/);
+  app.run(`renderForecast(state.watchlistPredictions.find(row => row.ticker === "NVDA").forecast)`);
+  assert.match(app.el("metricsContext").textContent, /NVDA/);
+  assert.match(app.el("backtestContext").textContent, /NVDA/);
+  assert.match(app.el("metricsGrid").innerHTML, /55\.0%/);
 
   app.el("dirFilter").value = "up";
   app.el("dirFilter").events.input();
@@ -153,10 +172,52 @@ test("refresh clears old rows before loading and manual recovery clears ticker e
   const pending = app.run("updateWatchlist()");
   assert.doesNotMatch(app.el("predsBody").innerHTML, /AMZN|HOOD/);
   assert.match(app.el("predsStatus").textContent, /Loading watchlist/);
+  assert.equal(app.el("metricsBadge").textContent, "");
+  assert.equal(app.el("backtestBadge").textContent, "");
+  assert.match(app.el("backtestContext").textContent, /Calculating/);
   resolve();
   await pending;
   assert.match(app.el("predsBody").innerHTML, /RPRX/);
   assert.doesNotMatch(app.el("predsBody").innerHTML, /AMZN|HOOD/);
+});
+
+test("backtest errors are displayed without hiding the model evaluation", async () => {
+  const app = dashboard();
+  const bad = forecast("AMZN", 0.6, 0.7);
+  bad.backtest = { error: "Missing opening prices" };
+  app.setWatchlist(["AMZN"]);
+  app.setForecasts({ AMZN: bad });
+  await app.run("updateWatchlist()");
+  assert.match(app.el("metricsGrid").innerHTML, /70\.0%/);
+  assert.match(app.el("backtestContext").textContent, /Missing opening prices/);
+  assert.equal(app.el("backtestStats").innerHTML, "");
+});
+
+test("manual ticker selection and forecast failures never leave stale cards", async () => {
+  const app = dashboard();
+  app.setWatchlist(["AMZN"]);
+  app.setForecasts({ AMZN: forecast("AMZN", 0.6, 0.7), OTHER: forecast("OTHER", 0.4, 0.6) });
+  await app.run("updateWatchlist()");
+  app.el("forecastTicker").value = "OTHER";
+  await app.el("forecastForm").events.submit({ preventDefault() {}, currentTarget: app.el("forecastForm") });
+  assert.match(app.el("metricsContext").textContent, /OTHER/);
+  assert.doesNotMatch(app.el("predsBody").innerHTML, /OTHER/);
+
+  app.setForecasts({ OTHER: new Error("Market data unavailable") });
+  await app.el("forecastForm").events.submit({ preventDefault() {}, currentTarget: app.el("forecastForm") });
+  assert.match(app.el("metricsContext").textContent, /Market data unavailable/);
+  assert.match(app.el("backtestContext").textContent, /Market data unavailable/);
+  assert.equal(app.el("metricsBadge").textContent, "");
+  assert.equal(app.el("backtestBadge").textContent, "");
+});
+
+test("no successful watchlist forecasts leaves an explicit card error", async () => {
+  const app = dashboard();
+  app.setWatchlist(["AMZN"]);
+  app.setForecasts({ AMZN: new Error("Market data unavailable") });
+  await app.run("updateWatchlist()");
+  assert.match(app.el("metricsContext").textContent, /AMZN: Market data unavailable/);
+  assert.match(app.el("backtestContext").textContent, /AMZN: Market data unavailable/);
 });
 
 test("a queued refresh discards results from the previous watchlist", async () => {

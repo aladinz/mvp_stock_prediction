@@ -218,18 +218,43 @@ pre-refit holdout model, not the realized accuracy of future forecasts; each
 refresh can add another run. Existing batch-model evaluations remain separate.
 Headline tone scores are not price forecasts and have no directional evaluation.
 
+The selected-ticker model performance and backtest cards update whenever the
+selected forecast is calculated. The first successful watchlist forecast is
+selected by default; click another watchlist tile or forecast any ticker to
+change it. Both cards show the actual calculation time in local time and the
+price-data or simulation dates separately. Refresh clears previous card
+results while new forecasts run. Failures are shown rather than replaced with
+old CSV values.
+
+The performance card shows the one-day model's chronological holdout metrics.
+The backtest uses the same fixed pre-holdout model's one-day predictions; it is
+not the performance of the final refitted model or a walk-forward retraining.
+After the feature-date close, the long/cash signal is executed at the next
+observed open and held until the following open. The model's prediction target
+is close-to-close, so simulated open-to-open returns are a different measure.
+Missing signals hold cash, the final position is closed, and each position
+change costs `BACKTEST_TRANSACTION_COST` (currently 0.1% one-way), with no
+slippage. Adjusted historical opens are a proxy for executable prices; fills at
+the exact open are not guaranteed. Buy-and-hold excludes fees. Annualisation
+uses the configured trading-day count (252 by default) and the Sharpe ratio uses annualised mean
+daily return, daily volatility and the configured risk-free rate. Win rate is
+the share of all simulated days with positive net returns, including cash days.
+The final holdout signal cannot be tested until the following open is available.
+This is a hypothetical simulation, not investment advice or a guarantee.
+
 The older batch CSV predictions shown below the interactive panel are separate:
 they are filtered to the saved watchlist and labelled with their export date.
 Changing the list does not regenerate them; `python main.py predict` or the
-scheduler does that. Metrics, backtests and the historical sentiment-model
-table likewise show their own saved exports and may be stale. Interactive
-forecasts do not modify those files or the saved ticker list.
+scheduler does that. Historical batch evaluations and the historical
+sentiment-model table likewise show their own saved exports and may be stale.
+The old backtest CSV is not used by the selected-ticker backtest card.
+Interactive forecasts do not modify those CSV files or the saved ticker list.
 
 Training exports evaluation metrics to `dashboard/data/metrics.csv`, and
 prediction exports price predictions to `dashboard/data/predictions.csv`.
-The dashboard also reads backtest, ticker win-rate, and sentiment
-CSVs from `dashboard/data/`; these require their corresponding data-producing
-workflows and may not be updated by the main price pipeline.
+The dashboard also reads ticker win-rate and sentiment CSVs from
+`dashboard/data/`; these require their corresponding data-producing workflows
+and may not be updated by the main price pipeline.
 
 ### News sentiment
 

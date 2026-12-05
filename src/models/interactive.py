@@ -1,12 +1,13 @@
 """On-demand, ticker-specific directional forecasts."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
 
 from src.features.engineer import FeatureEngineer
+from src.evaluation.interactive_backtest import backtest_holdout
 from src.ingestion.fetcher import DataFetcher
 from src.models.trainer import ModelTrainer
 from shared.validation import normalize_yahoo_ticker
@@ -55,6 +56,7 @@ def forecast_history(ticker: str, prices: pd.DataFrame, config: dict) -> dict:
         raise ValueError(f"Latest price data for {ticker} has incomplete features.")
 
     results = []
+    backtest = None
     for horizon in HORIZONS:
         future_close = prices["close"].shift(-horizon)
         target = (future_close > prices["close"]).where(future_close.notna())
@@ -77,6 +79,11 @@ def forecast_history(ticker: str, prices: pd.DataFrame, config: dict) -> dict:
         predicted = trainer.model.predict(test_x)
         test_prob = trainer.model.predict_proba(test_x)[:, 1]
         metrics = holdout_metrics(test["outcome"].astype(int).to_numpy(), predicted, test_prob)
+        if horizon == 1:
+            try:
+                backtest = backtest_holdout(prices, pd.Series(predicted, index=test.index))
+            except ValueError as exc:
+                backtest = {"error": str(exc)}
         estimator = getattr(trainer.model, "named_steps", {}).get("clf", trainer.model)
         model_name = type(estimator).__name__
         trainer.train(labelled[columns], labelled["outcome"].astype(int))
@@ -96,5 +103,7 @@ def forecast_history(ticker: str, prices: pd.DataFrame, config: dict) -> dict:
     return {
         "ticker": ticker,
         "as_of": pd.Timestamp(features.index[-1]).date().isoformat(),
+        "computed_at": datetime.now(timezone.utc).isoformat(),
+        "backtest": backtest,
         "forecasts": results,
     }

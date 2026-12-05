@@ -22,7 +22,6 @@
 const DATA = {
   predictions:         "./data/predictions.csv",
   metrics:             "./data/metrics.csv",
-  backtest:            "./data/backtest.csv",
   tickerWinrate:       "./data/ticker_winrate.csv",
   sentimentPredictions:"./data/sentiment_predictions.csv",
   sentimentSnapshot:   "./data/sentiment_feature_snapshot.csv",
@@ -34,7 +33,7 @@ const state = {
   predictions: [],
   watchlistPredictions: [],
   metrics:     [],
-  backtest:    [],
+  selectedForecast: null,
   tickerWinrate: {},  // { TICKER: { win_rate, wins, total_trades } }
   predsFiltered: [], // after search/filter
   sentimentPredictions: [],   // all rows from sentiment_predictions.csv
@@ -49,6 +48,8 @@ let watchlistRun = null;
 let watchlistRefreshRequested = false;
 let watchlistTickers = null;
 let watchlistErrors = {};
+let selectedTicker = null;
+let cardsMessage = "Waiting for a current forecast.";
 let sentimentQueue = Promise.resolve();
 let sentimentWatchlistRun = null;
 let recentSentiment = {};
@@ -214,6 +215,7 @@ function requestForecast(ticker) {
 }
 
 function renderForecast(data) {
+  selectCardForecast(data);
   const rows = data.forecasts.map(f =>
     `<tr><td>${f.trading_days} trading day${f.trading_days === 1 ? "" : "s"}</td>` +
     `<td>${(f.prob_up * 100).toFixed(1)}% up</td>` +
@@ -224,6 +226,22 @@ function renderForecast(data) {
     `<div class="table-wrap"><table class="table"><thead><tr>` +
     `<th>Horizon</th><th>Model score</th><th>Chronological holdout accuracy</th>` +
     `</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function selectCardForecast(forecast) {
+  selectedTicker = forecast.ticker;
+  state.selectedForecast = forecast;
+  renderMetricsGrid();
+  renderBacktestStats();
+  renderGauge();
+}
+
+function clearCardForecast(message) {
+  state.selectedForecast = null;
+  cardsMessage = message;
+  renderMetricsGrid();
+  renderBacktestStats();
+  renderGauge();
 }
 
 function updateWatchlistForecast(forecast) {
@@ -246,6 +264,7 @@ function updateWatchlistForecast(forecast) {
   delete watchlistErrors[row.ticker];
   renderWatchlistForecasts();
   renderPredictionsTable();
+  if (!selectedTicker || selectedTicker === forecast.ticker) selectCardForecast(forecast);
   if (hadError && !watchlistRun) showWatchlistResult();
 }
 
@@ -276,6 +295,11 @@ function setWatchlistStatus(message) {
 
 function showWatchlistResult() {
   const failed = Object.entries(watchlistErrors).map(([ticker, error]) => `${ticker}: ${error}`);
+  if (!state.selectedForecast && !selectedTicker) {
+    clearCardForecast(failed.length
+      ? `No current forecast available. ${failed.join("; ")}`
+      : "No watchlist forecasts available.");
+  }
   setWatchlistStatus(failed.length
     ? `Watchlist finished with errors: ${failed.join("; ")}`
     : "Watchlist forecasts updated. Select a ticker to see all horizons.");
@@ -288,6 +312,7 @@ document.getElementById("forecastForm").addEventListener("submit", async event =
   const button = event.currentTarget.querySelector("button");
   button.disabled = true;
   result.textContent = `Calculating ${ticker}…`;
+  if (selectedTicker === ticker) clearCardForecast(`Calculating ${ticker}…`);
   lookupSentiment(ticker);
   try {
     const forecast = await requestForecast(ticker);
@@ -295,6 +320,7 @@ document.getElementById("forecastForm").addEventListener("submit", async event =
     renderForecast(forecast);
   } catch (error) {
     result.textContent = `Could not forecast ${ticker}: ${error.message}`;
+    if (selectedTicker === ticker) clearCardForecast(result.textContent);
   } finally {
     button.disabled = false;
   }
@@ -305,6 +331,7 @@ async function updateWatchlist() {
     watchlistRefreshRequested = true;
     watchlistTickers = null;
     state.watchlistPredictions = [];
+    clearCardForecast("Refresh queued; waiting for the current request.");
     renderWatchlistForecasts();
     renderPredictionsTable();
     setWatchlistStatus("Refresh queued; waiting for the current request…");
@@ -314,6 +341,7 @@ async function updateWatchlist() {
     watchlistTickers = null;
     state.watchlistPredictions = [];
     watchlistErrors = {};
+    clearCardForecast("Calculating current watchlist forecasts.");
     renderWatchlistForecasts();
     renderPredictionsTable();
     setWatchlistStatus("Loading watchlist…");
@@ -323,6 +351,7 @@ async function updateWatchlist() {
       const data = await response.json();
       if (watchlistRefreshRequested) return;
       watchlistTickers = data.tickers;
+      if (!watchlistTickers.includes(selectedTicker)) selectedTicker = null;
       renderHeatmap();
       renderSentimentTable();
       updateSentimentWatchlist(watchlistTickers);
@@ -337,12 +366,14 @@ async function updateWatchlist() {
         } catch (error) {
           if (watchlistRefreshRequested) return;
           watchlistErrors[ticker] = error.message;
+          if (selectedTicker === ticker) clearCardForecast(`Could not forecast ${ticker}: ${error.message}`);
         }
       }
       showWatchlistResult();
     } catch (error) {
       if (watchlistRefreshRequested) return;
       watchlistTickers = null;
+      clearCardForecast(`Watchlist unavailable: ${error.message}`);
       setWatchlistStatus(`Watchlist unavailable: ${error.message}. Start the dashboard with python start_dashboard.py.`);
       document.getElementById("sentimentStatus").textContent = `Watchlist unavailable: ${error.message}.`;
     }
@@ -421,11 +452,10 @@ async function fetchCSV(url) {
 async function loadAll() {
   showToast("Refreshing data…", "info");
 
-  const [predictions, metrics, backtest, tickerWinrate,
+  const [predictions, metrics, tickerWinrate,
          sentimentPredictions, sentimentSnapshot] = await Promise.all([
     fetchCSV(DATA.predictions),
     fetchCSV(DATA.metrics),
-    fetchCSV(DATA.backtest),
     fetchCSV(DATA.tickerWinrate),
     fetchCSV(DATA.sentimentPredictions),
     fetchCSV(DATA.sentimentSnapshot),
@@ -433,7 +463,6 @@ async function loadAll() {
 
   state.predictions = predictions;
   state.metrics     = metrics;
-  state.backtest    = backtest;
 
   // Index win-rate rows by ticker for O(1) lookup
   state.tickerWinrate = {};
@@ -609,32 +638,42 @@ document.querySelectorAll("#predsTable th.sortable").forEach(th => {
 function renderMetricsGrid() {
   const grid  = document.getElementById("metricsGrid");
   const badge = document.getElementById("metricsBadge");
-  const met   = state.metrics.length ? state.metrics[state.metrics.length - 1] : null;
+  const context = document.getElementById("metricsContext");
+  const forecast = state.selectedForecast;
+  const met = forecast?.forecasts.find(f => f.trading_days === 1);
 
   if (!met) {
-    grid.innerHTML = `<div class="metric-item" style="grid-column:1/-1">
-      <div class="metric-item__label">No metrics available</div>
-    </div>`;
+    grid.innerHTML = "";
     badge.textContent = "";
+    context.textContent = cardsMessage;
     return;
   }
 
-  badge.textContent = met.date ? `Last run: ${met.date}` : "";
+  badge.textContent = forecast.computed_at
+    ? `Last run: ${new Date(forecast.computed_at).toLocaleString()} (local)` : "Run time unavailable";
+  context.textContent = `${forecast.ticker} · 1 trading day · price data ${forecast.as_of}. ` +
+    `Holdout features ${met.holdout_start} to ${met.holdout_end}; ` +
+    `last outcome ${met.holdout_outcome_end}; ${met.holdout_samples} observations.`;
 
   const items = [
-    { label: "Accuracy",  val: pct(met.accuracy),  cls: qualityClass(toNum(met.accuracy), 0.56, 0.51) },
-    { label: "Precision", val: pct(met.precision),  cls: qualityClass(toNum(met.precision), 0.56, 0.51) },
-    { label: "Recall",    val: pct(met.recall),     cls: qualityClass(toNum(met.recall), 0.56, 0.51) },
-    { label: "F1 Score",  val: toNum(met.f1).toFixed(3),  cls: qualityClass(toNum(met.f1), 0.56, 0.51) },
-    { label: "AUC-ROC",   val: toNum(met.auc_roc).toFixed(3), cls: qualityClass(toNum(met.auc_roc), 0.6, 0.55) },
+    { label: "Accuracy",  value: met.holdout_accuracy, percent: true },
+    { label: "Precision", value: met.holdout_precision, percent: true },
+    { label: "Recall",    value: met.holdout_recall, percent: true },
+    { label: "F1 Score",  value: met.holdout_f1 },
+    { label: "AUC-ROC",   value: met.holdout_auc_roc },
   ];
 
-  grid.innerHTML = items.map(item => `
+  grid.innerHTML = items.map(item => {
+    const n = toNum(item.value);
+    const val = isNaN(n) ? "–" : item.percent ? pct(n) : n.toFixed(3);
+    const cls = qualityClass(n, item.label === "AUC-ROC" ? 0.6 : 0.56,
+      item.label === "AUC-ROC" ? 0.55 : 0.51);
+    return `
     <div class="metric-item">
       <div class="metric-item__label">${item.label}</div>
-      <div class="metric-item__value ${item.cls}">${item.val}</div>
-    </div>
-  `).join("");
+      <div class="metric-item__value ${cls}">${val}</div>
+    </div>`;
+  }).join("");
 }
 
 /* ============================================================================
@@ -668,15 +707,24 @@ function renderAccuracyChart() {
 function renderBacktestStats() {
   const list  = document.getElementById("backtestStats");
   const badge = document.getElementById("backtestBadge");
-  const back  = state.backtest.length ? state.backtest[state.backtest.length - 1] : null;
+  const context = document.getElementById("backtestContext");
+  const forecast = state.selectedForecast;
+  const back = forecast?.backtest;
 
-  if (!back) {
-    list.innerHTML = `<li class="stat-list__empty">No backtest data available yet.</li>`;
-    badge.textContent = "";
+  if (!back || back.error) {
+    list.innerHTML = "";
+    badge.textContent = forecast?.computed_at
+      ? `Last run: ${new Date(forecast.computed_at).toLocaleString()} (local)` : "";
+    context.textContent = back?.error ? `Backtest unavailable for ${forecast.ticker}: ${back.error}`
+      : forecast ? "Backtest unavailable. Restart the dashboard server and forecast again." : cardsMessage;
     return;
   }
 
-  badge.textContent = back.date ? `Last run: ${back.date}` : "";
+  badge.textContent = forecast.computed_at
+    ? `Last run: ${new Date(forecast.computed_at).toLocaleString()} (local)` : "Run time unavailable";
+  context.textContent = `${forecast.ticker} · ${back.start} to ${back.end} · ` +
+    `${(back.transaction_cost * 100).toFixed(2)}% per trade · ` +
+    `${(back.risk_free_rate * 100).toFixed(1)}% annual risk-free rate.`;
 
   const cumRet  = toNum(back.cumulative_return);
   const annRet  = toNum(back.annualised_return);
@@ -685,14 +733,14 @@ function renderBacktestStats() {
 
   const items = [
     { key: "Cumulative Return",    val: pct(back.cumulative_return), pos: cumRet >= 0 },
-    { key: "vs Buy & Hold",        val: back.benchmark_return ? pct(back.benchmark_return) : "–", pos: bh >= 0 },
+    { key: "Buy & Hold (no fees)", val: pct(back.benchmark_return), pos: bh >= 0 },
     { key: "Annualised Return",    val: pct(back.annualised_return), pos: annRet >= 0 },
     { key: "Annualised Volatility",val: pct(back.annualised_vol) },
-    { key: "Sharpe Ratio",         val: toNum(back.sharpe_ratio).toFixed(2), pos: toNum(back.sharpe_ratio) >= 0 },
+    { key: "Sharpe Ratio",         val: isNaN(toNum(back.sharpe_ratio)) ? "–" : toNum(back.sharpe_ratio).toFixed(2), pos: toNum(back.sharpe_ratio) >= 0 },
     { key: "Max Drawdown",         val: pct(back.max_drawdown, true), pos: false, negative: true },
     { key: "Win Rate",             val: pct(back.win_rate), pos: toNum(back.win_rate) >= 0.5 },
-    { key: "Total Trades",         val: back.total_trades || "–" },
-    { key: "Days Simulated",       val: back.n_days || "–" },
+    { key: "Position Changes",     val: back.total_trades },
+    { key: "Days Simulated",       val: back.n_days },
   ];
 
   list.innerHTML = items.map(item => `
@@ -713,7 +761,8 @@ function renderBacktestStats() {
 function renderGauge() {
   const canvas = document.getElementById("gaugeChart");
   const label  = document.getElementById("gaugeLabel");
-  const back   = state.backtest.length ? state.backtest[state.backtest.length - 1] : null;
+  const result = state.selectedForecast?.backtest;
+  const back = result && !result.error ? result : null;
 
   const winRate = back ? toNum(back.win_rate) : 0;
   label.textContent = back ? `Win rate: ${pct(back.win_rate)}` : "";
