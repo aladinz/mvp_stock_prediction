@@ -41,6 +41,7 @@ function dashboard(responses) {
   const source = fs.readFileSync(path.join(__dirname, "..", "dashboard", "opportunities.js"), "utf8")
     .replace(/loadOpportunityHistory\(\);\s*loadPortfolio\(\);\s*updateOpportunityWatchlist\(\);\s*$/, "");
   vm.runInContext(source, context);
+  vm.runInContext(`renderCandidate = row => { document.getElementById("autoSelected").textContent = row.ticker; }`, context);
   return { elements, run: code => vm.runInContext(code, context), el: id => document.getElementById(id) };
 }
 
@@ -89,4 +90,40 @@ test("watchlist uses one market snapshot and surfaces individual failures", asyn
   assert.match(app.el("opportunityMetrics").innerHTML, /Sharpe Ratio.*Unavailable/);
   assert.deepEqual(requests.filter(item => item.body).map(item => item.body.market_snapshot), ["one", "one"]);
   assert.deepEqual(requests.filter(item => item.body).map(item => item.body.horizon), [5, 5]);
+  assert.equal(app.el("autoSelected").textContent, "GOOD");
+});
+
+test("manual analysis in progress is not replaced by auto-selection", async () => {
+  let releaseWatchlist, releaseManual;
+  const watchlistGate = new Promise(resolve => { releaseWatchlist = resolve; });
+  const manualGate = new Promise(resolve => { releaseManual = resolve; });
+  const market = { snapshot_id: "one", regime: "BULL", as_of: "2026-12-04", computed_at: "now",
+    rule_agreement: 0.75, vix: 18, rules: {} };
+  const summary = { samples: 0, sectors: [], regimes: [], score_buckets: [], best: [], worst: [], missed: [] };
+  const app = dashboard(async (url, body) => {
+    if (url === "./api/market-regime") return market;
+    if (url === "./api/watchlist") return { tickers: ["GOOD"] };
+    if (url === "./api/opportunity-history") return { rows: [], total: 0, summary };
+    if (url === "./api/opportunity") {
+      await (body.ticker === "GOOD" ? watchlistGate : manualGate);
+      return { ...candidate(body.ticker, 70), market };
+    }
+    throw new Error(`Unexpected ${url}`);
+  });
+  const refresh = app.run("updateOpportunityWatchlist()");
+  await new Promise(resolve => setImmediate(resolve));
+  app.el("candidateTicker").value = "OTHER";
+  const manual = app.el("candidateForm").events.submit({ preventDefault() {}, currentTarget: { querySelector: () => ({}) } });
+  releaseWatchlist();
+  await refresh;
+  assert.equal(app.el("autoSelected").textContent, "");
+  releaseManual();
+  await manual;
+  assert.equal(app.el("autoSelected").textContent, "OTHER");
+});
+
+test("a static server produces a clear launcher error", async () => {
+  const app = dashboard(() => {});
+  app.run(`fetch = async () => ({ status: 404, headers: { get: () => "text/html" } })`);
+  await assert.rejects(app.run(`opportunityJSON("./api/watchlist")`), /restart with python start_dashboard\.py/);
 });

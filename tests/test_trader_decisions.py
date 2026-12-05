@@ -24,6 +24,7 @@ def test_setup_and_explanation_are_reconciled():
     setup = result["setup"]
     assert (setup["entry_low"], setup["entry_high"], setup["stop"], setup["target_1"], setup["target_2"]) == (99, 101, 94, 106, 112)
     assert result["horizon_agreement"] == "Short-term weakness, longer-term strength"
+    assert result["agreement_count"] == 2
     explanation = result["explanation"]
     assert sum(explanation["contributions"].values()) == pytest.approx(explanation["before_risk"])
     assert explanation["before_risk"] + explanation["risk_adjustment"] == pytest.approx(explanation["score"])
@@ -34,6 +35,15 @@ def test_nonpositive_stop_is_unavailable():
     row = candidate()
     row["factors"]["atr14"] = 100
     assert decision_context(row)["setup"] is None
+
+
+def test_flat_outlook_is_not_claimed_as_bullish():
+    row = candidate()
+    for forecast in row["forecast"]["forecasts"]:
+        forecast["prob_up"] = 0.5
+    result = decision_context(row)
+    assert result["horizon_agreement"] == "Mixed outlook"
+    assert result["agreement_count"] == 4
 
 
 def test_coach_requires_twenty_matching_completed_prior_snapshots():

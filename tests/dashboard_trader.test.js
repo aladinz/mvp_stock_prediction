@@ -28,11 +28,13 @@ test("decision panel displays four outlooks, score risk adjustment and setup", (
     ticker: "TEST", horizon: 5, recorded_at: "2026-12-05T00:00:00Z",
     factors: { relative_strength: "Outperformer", atr_fraction: 0.03 },
     metadata: { sector: "Technology", earnings_date: "2026-12-15" },
-    market: { regime: "BULL" }, trade_score: { score: 63, classification: "Weak Edge" },
+    market: { regime: "BULL" }, trade_score: { score: 63, classification: "Weak Edge",
+      components: { trend: 80, relative_strength: 40, model: 60, volume: 80, sentiment: 100 } },
     coach: { samples: 3, available: false },
     decision: {
       outlooks: [1, 5, 10, 21].map(day => ({ trading_days: day, prob_up: 0.6, score_distance: 0.2 })),
       horizon_agreement: "Bullish across all horizons",
+      agreement_count: 4, agreement_direction: "up",
       setup: { horizon: 5, entry_low: 99, entry_high: 101, stop: 94, target_1: 106, target_2: 112, reward_risk_1: 1, reward_risk_2: 2 },
       explanation: { before_risk: 70, risk_multiplier: 0.9, risk_adjustment: -7, score: 63,
         contributions: { trend: 30, relative_strength: 15, model: 12, volume: 8, sentiment: 5 } },
@@ -40,12 +42,28 @@ test("decision panel displays four outlooks, score risk adjustment and setup", (
   };
   app.run(`renderV3Candidate(${JSON.stringify(candidate)})`);
   assert.match(app.el("predictionOutlook").innerHTML, /1-day:.*5-day:.*10-day:.*21-day:/);
-  assert.match(app.el("tradeSetup").innerHTML, /10 calendar days/);
+  assert.match(app.el("tradeSetup").innerHTML, /10 calendar days.*Moderate earnings risk/);
   assert.match(app.el("scoreExplanation").innerHTML, /Sentiment: 5.00 \/ 5.*ATR adjustment: -7.00/);
   assert.match(app.el("coachInsight").textContent, /at least 20 required/);
   app.run(`clearV3Candidate("Refreshing")`);
   assert.equal(app.el("tradeSetup").textContent, "Refreshing");
   assert.equal(app.el("predictionOutlook").textContent, "Refreshing");
+});
+
+test("risk labels cover boundaries and missing earnings", () => {
+  const app = dashboard();
+  const candidate = { recorded_at: "2026-12-05T00:00:00Z", metadata: { earnings_date: "2026-12-12" } };
+  app.run(`var sample = ${JSON.stringify(candidate)}`);
+  assert.equal(app.run("earningsInfo(sample).risk"), "High");
+  app.run(`sample.metadata.earnings_date = "2026-12-26"`);
+  assert.equal(app.run("earningsInfo(sample).risk"), "Moderate");
+  app.run(`sample.metadata.earnings_date = "2026-12-27"`);
+  assert.equal(app.run("earningsInfo(sample).risk"), "Low");
+  app.run(`sample.metadata.earnings_date = "2026-12-04"`);
+  assert.equal(app.run("earningsInfo(sample).risk"), null);
+  assert.equal(app.run("volatilityRisk(0.02)"), "Low");
+  assert.equal(app.run("volatilityRisk(0.05)"), "Moderate");
+  assert.equal(app.run("volatilityRisk(0.051)"), "High");
 });
 
 test("action list does not suggest unranked candidates", () => {
@@ -54,4 +72,16 @@ test("action list does not suggest unranked candidates", () => {
   assert.match(app.el("actionList").innerHTML, /unranked/);
   assert.doesNotMatch(app.el("actionList").innerHTML, /Review &lt;NONE&gt;/);
   assert.match(app.el("v3Heatmap").innerHTML, /&lt;NONE&gt;/);
+});
+
+test("best setups contain only the top three ranked candidates", () => {
+  const app = dashboard();
+  const rows = ["AAA", "BBB", "CCC", "DDD"].map((ticker, index) => ({
+    ticker, trade_score: { score: 80 - index * 10 },
+    factors: { trend_score: 80, rs_spy: 0.02, atr_fraction: 0.03 },
+    metadata: { sector: "Technology" },
+  }));
+  app.run(`renderV3Opportunities(${JSON.stringify(rows)}, {regime:"BULL"})`);
+  assert.match(app.el("bestSetups").innerHTML, /AAA.*BBB.*CCC/);
+  assert.doesNotMatch(app.el("bestSetups").innerHTML, /DDD/);
 });

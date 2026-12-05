@@ -3,37 +3,46 @@
 import math
 
 
-def decision_context(candidate: dict) -> dict:
-    factors = candidate["factors"]
-    close, atr = factors["close"], factors["atr14"]
+def atr_setup(close: float, atr: float, horizon: int) -> dict | None:
+    """Illustrative long-side ATR levels around the entry midpoint."""
     if not all(math.isfinite(value) and value > 0 for value in (close, atr)):
         raise ValueError("A positive close and ATR are required for an illustrative setup.")
     entry_low, entry_high = close - 0.25 * atr, close + 0.25 * atr
     stop = close - 1.5 * atr
-    setup = None
-    if stop > 0 and entry_low > stop:
-        setup = {
-            "entry_low": entry_low, "entry_high": entry_high, "entry_midpoint": close,
-            "stop": stop, "target_1": close + 1.5 * atr, "target_2": close + 3 * atr,
-            "reward_risk_1": 1.0, "reward_risk_2": 2.0,
-            "horizon": candidate["horizon"],
-        }
+    if stop <= 0 or entry_low <= stop:
+        return None
+    target_1, target_2 = close + 1.5 * atr, close + 3 * atr
+    risk = close - stop
+    return {
+        "entry_low": entry_low, "entry_high": entry_high, "entry_midpoint": close,
+        "stop": stop, "target_1": target_1, "target_2": target_2,
+        "reward_risk_1": (target_1 - close) / risk,
+        "reward_risk_2": (target_2 - close) / risk,
+        "horizon": horizon,
+    }
+
+
+def decision_context(candidate: dict) -> dict:
+    factors = candidate["factors"]
+    setup = atr_setup(factors["close"], factors["atr14"], candidate["horizon"])
     forecasts = candidate["forecast"]["forecasts"]
     by_horizon = {row["trading_days"]: row["prob_up"] for row in forecasts}
     expected = (1, 5, 10, 21)
     if any(day not in by_horizon or not math.isfinite(by_horizon[day]) or not 0 <= by_horizon[day] <= 1 for day in expected):
         raise ValueError("All four valid horizon scores are required.")
-    directions = [by_horizon[day] >= 0.5 for day in expected]
-    if all(directions):
+    directions = ["up" if by_horizon[day] > 0.5 else "down" if by_horizon[day] < 0.5 else "neutral" for day in expected]
+    if all(direction == "up" for direction in directions):
         agreement = "Bullish across all horizons"
-    elif not any(directions):
+    elif all(direction == "down" for direction in directions):
         agreement = "Bearish across all horizons"
-    elif not any(directions[:2]) and all(directions[2:]):
+    elif directions[:2] == ["down", "down"] and directions[2:] == ["up", "up"]:
         agreement = "Short-term weakness, longer-term strength"
-    elif all(directions[:2]) and not any(directions[2:]):
+    elif directions[:2] == ["up", "up"] and directions[2:] == ["down", "down"]:
         agreement = "Short-term strength, longer-term weakness"
     else:
-        agreement = "Mixed across horizons"
+        agreement = "Mixed outlook"
+    aligned = max(directions.count(direction) for direction in ("up", "down", "neutral"))
+    leaders = [direction for direction in ("up", "down", "neutral") if directions.count(direction) == aligned]
     score = candidate["trade_score"]
     explanation = None
     if score:
@@ -49,6 +58,8 @@ def decision_context(candidate: dict) -> dict:
     return {
         "setup": setup,
         "horizon_agreement": agreement,
+        "agreement_count": aligned,
+        "agreement_direction": leaders[0] if len(leaders) == 1 else "mixed",
         "outlooks": [{"trading_days": day, "prob_up": by_horizon[day],
                       "score_distance": abs(by_horizon[day] - 0.5) * 2} for day in expected],
         "explanation": explanation,

@@ -84,9 +84,10 @@
     .heat-tile--down { background: linear-gradient(160deg, rgba(240,107,107,0.2) 0%, rgba(240,107,107,0.08) 100%); border-color: rgba(240,107,107,0.32); }
     .heat-tile--weak { background: rgba(245,200,66,0.1); border-color: rgba(245,200,66,0.22); }
     .heat-tile--unknown { background: rgba(137,147,171,0.12); border-color: rgba(137,147,171,0.25); }
-    .page { display:flex; flex-direction:column; }
-    .v3-history { order: 20; }
-    .v3-advanced { order: 30; }
+    .desk-cards { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
+    .desk-card { flex:1 1 150px; padding:12px; border:1px solid rgba(79,142,247,.25); border-radius:8px; background:rgba(5,8,18,.35); }
+    .desk-card strong { display:block; margin-bottom:5px; }
+    .desk-good { color:#5fe8bc; } .desk-caution { color:#f5c842; } .desk-risk { color:#ff8585; }
     .heat-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
     .heat-tile__ticker { font-size: 12px; font-weight: 800; color: #eceff8; }
     .heat-tile__arrow  { font-size: 15px; }
@@ -165,11 +166,20 @@
       </div>
     </section>
 
+    <section class="section" aria-label="Best setups tonight">
+      <div class="panel">
+        <h2 class="panel__title">Best Setups Tonight</h2>
+        <p style="font-size:12px;color:var(--text-muted)">Up to three highest-ranked watchlist candidates, not trade recommendations. Select one to inspect it.</p>
+        <div id="bestSetups" class="desk-cards" role="status">Waiting for ranked candidates…</div>
+      </div>
+    </section>
+
     <section class="section" aria-label="Market regime">
       <div class="panel">
         <h2 class="panel__title">Market Health</h2>
         <p id="marketRegime" role="status">Loading SPY, QQQ and VIX…</p>
-        <p id="marketHealth" role="status">Loading index and sector proxies…</p>
+        <div id="marketHealth" class="desk-cards" role="status">Loading index and sector proxies…</div>
+        <p style="font-size:12px;color:var(--text-muted)">Index labels compare price to the 50-day EMA; market health is a four-rule proxy, not breadth.</p>
         <p style="font-size:12px;color:var(--text-muted)">Rule agreement is not a calibrated probability. The latest daily bars may be incomplete.</p>
       </div>
     </section>
@@ -195,9 +205,6 @@
           <button class="btn btn--ghost" type="submit">Analyze</button>
         </form>
         <p id="candidateDetails" role="status">Select a watchlist ticker or analyze another without changing the saved list.</p>
-        <h3>Prediction outlook</h3>
-        <div id="predictionOutlook">Select or analyze a ticker.</div>
-        <p style="font-size:12px;color:var(--text-muted)">Up scores and score distance are uncalibrated model outputs, not verified forecast confidence.</p>
       </div>
     </section>
 
@@ -232,13 +239,32 @@
       </div>
     </section>
 
+    <section class="section" aria-label="Prediction outlook">
+      <div class="panel">
+        <h2 class="panel__title">Prediction Outlook</h2>
+        <div id="predictionOutlook">Select or analyze a ticker.</div>
+        <p style="font-size:12px;color:var(--text-muted)">Up scores and horizon agreement are uncalibrated model outputs, not verified forecast confidence.</p>
+      </div>
+    </section>
+
     <section class="section" aria-label="Trade setup">
       <div class="panel">
         <h2 class="panel__title">Illustrative Trade Setup</h2>
         <p style="font-size:12px;color:var(--text-muted)">ATR-based reference levels, not orders or recommendations. Gaps, earnings and liquidity can invalidate them; actual fills can differ.</p>
+        <p style="font-size:12px;color:var(--text-muted)">Earnings and volatility risk labels use illustrative thresholds; verify provider-reported dates independently.</p>
         <div id="tradeSetup">Select or analyze a ticker.</div>
-        <h3>Why This Score?</h3><div id="scoreExplanation">Select or analyze a ticker.</div>
-        <h3>Decision Summary</h3><div id="decisionSummary">Select or analyze a ticker.</div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Score explanation">
+      <div class="panel"><h2 class="panel__title">Why This Score?</h2>
+        <div id="scoreExplanation">Select or analyze a ticker.</div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Decision summary">
+      <div class="panel"><h2 class="panel__title">Decision Summary</h2>
+        <div id="decisionSummary">Select or analyze a ticker.</div>
       </div>
     </section>
 
@@ -283,8 +309,27 @@
       </div>
     </section>
 
-    <details class="section v3-advanced">
-      <summary class="panel__title">Advanced Quant Metrics and Legacy Exports</summary>
+    <section class="section" aria-label="Snapshot outcomes history">
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title"><span class="panel__title-icon">🕓</span>Snapshot Outcomes</h2>
+        </div>
+        <p style="font-size:12px;color:var(--text-muted)">Snapshots are recorded as generated and mature only when entry and exit opens are observed. Score buckets are empirical groups, not calibrated probabilities. Missing sectors and unsupported exchanges remain explicit.</p>
+        <a class="btn btn--ghost" href="./api/opportunity-export">Export AI Coach CSV</a>
+        <p id="opportunityHistoryStatus" role="status">Loading snapshot history…</p>
+        <div id="opportunityGroups" style="font-size:12px;color:var(--text-muted)"></div>
+        <h3>Missed Opportunities</h3>
+        <p style="font-size:12px;color:var(--text-muted)">Only high-score snapshots explicitly marked missed appear here; returns may be pending or negative.</p>
+        <div id="missedOpportunities" role="status">Loading…</div>
+        <div class="table-wrap">
+          <table class="table"><thead><tr><th>Recorded</th><th>Ticker</th><th>Horizon</th><th>Score</th><th>Trend</th><th>RS vs SPY</th><th>RS vs QQQ</th><th>Regime</th><th>Sector</th><th>Sentiment</th><th>Model up score</th><th>Outcome</th><th>Net return</th><th>Action</th></tr></thead>
+            <tbody id="opportunityHistoryBody"><tr><td colspan="14">Loading…</td></tr></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <details class="section" id="quantResearch">
+      <summary class="panel__title">Advanced Quant Research</summary>
     <section class="section" aria-label="Interactive forecasts">
       <div class="section-label">
         <span class="section-label__text">Interactive directional forecasts</span>
@@ -497,26 +542,8 @@
 
     </div>
 
-    </details>
-
-    <!-- Model accuracy history table ────────────────────────────────────────── -->
-    <section class="section v3-history" aria-label="Accuracy history">
+    <section class="section" aria-label="Accuracy history">
       <div class="panel">
-        <div class="panel__head">
-          <h2 class="panel__title"><span class="panel__title-icon">🕓</span>Evaluation History</h2>
-        </div>
-        <h3>Opportunity snapshots and hypothetical outcomes</h3>
-        <p style="font-size:12px;color:var(--text-muted)">Snapshots are recorded as generated and mature only when entry and exit opens are observed. Score buckets are empirical groups, not calibrated probabilities. Missing sectors and unsupported exchanges remain explicit.</p>
-        <a class="btn btn--ghost" href="./api/opportunity-export">Export AI Coach CSV</a>
-        <p id="opportunityHistoryStatus" role="status">Loading snapshot history…</p>
-        <div id="opportunityGroups" style="font-size:12px;color:var(--text-muted)"></div>
-        <h3>Missed Opportunities</h3>
-        <p style="font-size:12px;color:var(--text-muted)">Only high-score snapshots explicitly marked missed appear here; returns may be pending or negative.</p>
-        <div id="missedOpportunities" role="status">Loading…</div>
-        <div class="table-wrap">
-          <table class="table"><thead><tr><th>Recorded</th><th>Ticker</th><th>Horizon</th><th>Score</th><th>Trend</th><th>RS vs SPY</th><th>RS vs QQQ</th><th>Regime</th><th>Sector</th><th>Sentiment</th><th>Model up score</th><th>Outcome</th><th>Net return</th><th>Action</th></tr></thead>
-            <tbody id="opportunityHistoryBody"><tr><td colspan="14">Loading…</td></tr></tbody></table>
-        </div>
         <h3 style="margin-top:24px">Advanced interactive model evaluations</h3>
         <p style="font-size:12px;color:var(--text-muted)">
           Interactive price models: chronological holdout results for each ticker and trading-day horizon.
@@ -588,6 +615,7 @@
         </div>
       </div>
     </section>
+    </details>
 
   </main>
 
@@ -601,7 +629,7 @@
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
   <script src="app.js?v=batch-history-1"></script>
-  <script src="trader.js?v=1"></script>
-  <script src="opportunities.js?v=2"></script>
+  <script src="trader.js?v=4"></script>
+  <script src="opportunities.js?v=4"></script>
 </body>
 </html>

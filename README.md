@@ -190,9 +190,15 @@ benchmark dates and insufficient history are reported rather than ranked.
 
 ### Trader decision support
 
-The action list suggests items to **review**, not orders. Analyze Any Ticker
-shows the 1-, 5-, 10- and 21-session model up scores and whether their
-directions agree. Score distance from 50% is not calibrated confidence.
+The action list summarizes the highest-ranked candidate, available volatility
+risk, regime and sector proxy; Best Setups Tonight shows at most three ranked
+watchlist names. The highest-ranked candidate is selected after the refresh
+unless a user selection or manual analysis is already active. Advanced Quant
+Research is collapsed by default and retains the historical model diagnostics.
+Analyze Any Ticker shows the 1-, 5-, 10- and 21-session model up scores,
+direction agreement and arrows comparing scores between horizons, not prices.
+A score of 50% is neutral; score distance and agreement are not calibrated
+confidence.
 The score explainer lists each weighted component, the pre-risk subtotal,
 and the ATR adjustment separately; rounding may affect displayed sums.
 The regime is displayed as context and does not change the V2 score.
@@ -202,7 +208,12 @@ entry range is latest close ± 0.25 ATR14; stop is close − 1.5 ATR14;
 targets are close + 1.5 ATR14 and close + 3 ATR14. Reward/risk uses the
 entry midpoint, so ratios differ at other entry prices. If the stop is not
 positive the setup is unavailable. The selected horizon is a reference,
-not a guaranteed holding period. Provider-reported earnings dates may be
+not a guaranteed holding period. The most recent 20-session low and high
+are support and resistance context only and do not alter the ATR levels.
+Earnings risk is high at 0–7, moderate at 8–21 and low beyond 21 calendar
+days from the snapshot; missing and past dates are unavailable. ATR/close is
+an illustrative volatility proxy: low at 2% or less, moderate above 2% to 5%,
+and high above 5%. Provider-reported earnings dates may be
 unavailable, stale, or revised; independently verify them. Prices can gap,
 stops may not fill at their displayed level, and the setup is not backtested,
 personalized, or a recommendation.
@@ -210,7 +221,9 @@ personalized, or a recommendation.
 Market Health is a transparent proxy, not a breadth measure: 25 points each
 for SPY, QQQ and IWM above their 50-session EMA and VIX below 20. If any
 required index is unavailable or has a different date, the score is
-unavailable. Advance/decline and market-wide breadth remain unavailable.
+unavailable. Index labels are bullish above, bearish below and neutral at
+the EMA. VIX is low below 20, medium from 20 to below 30, and high at 30
+or above. Advance/decline and market-wide breadth remain unavailable.
 Sector leadership uses ETF 20-session excess return versus SPY, converted
 to `clip(50 + 500 * excess_return, 0, 100)`; leading is 65 or above,
 lagging 35 or below. Consumer averages XLY and XLP. These are proxies, not
@@ -301,7 +314,7 @@ not confidence calibration; true calibration requires a probability target.
 Historical point-in-time news was not collected, so no historical composite
 strategy backtest is claimed.
 
-In Advanced Quant Metrics, the Next-Day Predictions table and its CSV export use those current watchlist
+In Advanced Quant Research, the Next-Day Predictions table and its CSV export use those current watchlist
 forecasts, not the older batch predictions. The listed date is the latest
 available price-data date; the target is the following trading close, which
 may already have passed if the data is stale. Holdout accuracy belongs to the

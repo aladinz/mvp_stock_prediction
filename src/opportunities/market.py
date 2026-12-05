@@ -30,12 +30,18 @@ def market_intelligence(market: dict, prices: dict[str, pd.DataFrame]) -> dict:
             raise ValueError(f"{symbol} price date differs from the market snapshot.")
         return frame
 
-    indexes = {"SPY": {"above_ema50": market["spy_close"] > market["spy_ema50"]}}
+    def index_status(close: float, ema: float) -> dict:
+        return {
+            "above_ema50": close > ema,
+            "status": "Bullish" if close > ema else "Bearish" if close < ema else "Neutral",
+        }
+
+    indexes = {"SPY": index_status(market["spy_close"], market["spy_ema50"])}
     for symbol in ("QQQ", "IWM"):
         try:
             frame = valid(symbol, 50)
             ema = float(frame["close"].ewm(span=50, adjust=False, min_periods=50).mean().iloc[-1])
-            indexes[symbol] = {"above_ema50": float(frame["close"].iloc[-1]) > ema}
+            indexes[symbol] = index_status(float(frame["close"].iloc[-1]), ema)
         except ValueError as exc:
             indexes[symbol] = {"error": str(exc)}
     checks = [indexes[symbol].get("above_ema50") for symbol in ("SPY", "QQQ", "IWM")]

@@ -43,6 +43,8 @@ def test_technical_factors_and_relative_returns(prices):
     assert factors["atr14"] > 0
     assert factors["volume_ratio"] == pytest.approx(1)
     assert factors["distance_52w_high"] <= 0
+    assert factors["support_20"] == pytest.approx(stock["low"].iloc[-20:].min())
+    assert factors["resistance_20"] == pytest.approx(stock["high"].iloc[-20:].max())
     with pytest.raises(ValueError, match="price dates do not match"):
         technical_factors(stock.iloc[:-1], market)
 

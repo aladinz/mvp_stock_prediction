@@ -16,6 +16,11 @@ def test_market_health_and_sector_proxies_do_not_claim_breadth():
     assert result["breadth"] is None and result["advance_decline"] is None
     assert len(result["sectors"]) == 10
     assert all(row["score"] is not None for row in result["sectors"])
+    assert result["indexes"]["SPY"]["status"] == "Bullish"
+    market["spy_close"] = market["spy_ema50"]
+    assert market_intelligence(market, prices)["indexes"]["SPY"]["status"] == "Neutral"
+    market["spy_close"] = 100
+    assert market_intelligence(market, prices)["indexes"]["SPY"]["status"] == "Bearish"
     del prices["IWM"]
     del prices["XLP"]
     result = market_intelligence(market, prices)

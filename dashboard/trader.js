@@ -8,6 +8,24 @@ const v3Pct = value => value == null ? "Unavailable" : `${(value * 100).toFixed(
 const v3Num = (value, places = 2) => value == null ? "Unavailable" : Number(value).toFixed(places);
 const v3Text = value => esc(value == null ? "Unavailable" : String(value));
 
+function earningsInfo(candidate) {
+  const date = candidate.metadata.earnings_date;
+  const days = date ? Math.round((Date.parse(`${date}T00:00:00Z`) -
+    Date.parse(`${candidate.recorded_at.slice(0, 10)}T00:00:00Z`)) / 86400000) : null;
+  if (days == null || !Number.isFinite(days) || days < 0) return { text: "Unavailable", risk: null };
+  const risk = days <= 7 ? "High" : days <= 21 ? "Moderate" : "Low";
+  return { text: `${date} (${days} calendar days from snapshot) · ${risk} earnings risk`, risk, days };
+}
+
+function volatilityRisk(fraction) {
+  return fraction == null || !Number.isFinite(fraction) ? "Unavailable" :
+    fraction <= 0.02 ? "Low" : fraction <= 0.05 ? "Moderate" : "High";
+}
+
+function reviewAction(score) {
+  return score >= 65 ? "Review for entry" : score >= 55 ? "Watch list" : "Monitor";
+}
+
 function clearV3Candidate(message) {
   activeCandidate = null;
   for (const id of ["candidateDetails", "predictionOutlook", "tradeSetup", "scoreExplanation", "decisionSummary", "coachInsight"]) {
@@ -25,15 +43,37 @@ function clearMarketIntelligence() {
 function renderV3Opportunities(rows, market) {
   const ranked = rows.filter(row => row.trade_score)
     .sort((a, b) => b.trade_score.score - a.trade_score.score || a.ticker.localeCompare(b.ticker));
-  const actions = ranked.filter(row => row.trade_score.score >= 65).slice(0, 5)
-    .map(row => `Review ${row.ticker}: ${row.trade_score.classification}, score ${v3Num(row.trade_score.score, 1)}.`);
-  if (!actions.length) actions.push("No medium- or high-conviction watchlist candidates are currently ranked.");
+  const actions = ranked.length ? [`Top opportunity: review ${ranked[0].ticker} (${v3Num(ranked[0].trade_score.score, 1)}).`] :
+    ["No ranked watchlist opportunities are currently available."];
+  const withAtr = ranked.filter(row => Number.isFinite(row.factors.atr_fraction));
+  if (withAtr.length) {
+    const riskiest = [...withAtr].sort((a, b) => b.factors.atr_fraction - a.factors.atr_fraction)[0];
+    actions.push(`Top volatility risk: ${riskiest.ticker} ATR/close ${v3Pct(riskiest.factors.atr_fraction)}.`);
+  }
   if (rows.some(row => row.factors && row.factors.relative_strength === "Underperformer")) {
     actions.push("Review relative-strength weakness before acting.");
   }
   if (rows.some(row => !row.trade_score)) actions.push("Some tickers are unranked; review their missing inputs.");
   if (market) actions.push(`Market regime: ${market.regime}; treat it as context, not a score component.`);
+  const leader = marketIntelligence && marketIntelligence.sectors.find(row => row.score != null);
+  if (leader) actions.push(`Leading sector proxy: ${leader.sector}, ${v3Pct(leader.excess_return)} versus SPY.`);
   v3El("actionList").innerHTML = `<ul>${actions.map(item => `<li>${v3Text(item)}</li>`).join("")}</ul>`;
+  v3El("bestSetups").innerHTML = ranked.length ? ranked.slice(0, 3).map((row, index) => {
+    const reasons = [];
+    if (row.factors.trend_score >= 60) reasons.push(`Trend score ${v3Num(row.factors.trend_score, 0)}/100`);
+    if (row.factors.rs_spy > 0) reasons.push(`Outperforming SPY by ${v3Pct(row.factors.rs_spy)}`);
+    const sector = sectorForCandidate(row.metadata.sector);
+    if (sector && sector.leadership === "Leading") reasons.push(`${sector.sector} sector proxy leading`);
+    if (!reasons.length) reasons.push("No positive trend or SPY relative-strength criteria met");
+    return `<button type="button" class="desk-card" data-best-ticker="${v3Text(row.ticker)}">` +
+      `<strong>${index + 1}. ${v3Text(row.ticker)} · ${v3Num(row.trade_score.score, 1)}</strong>` +
+      `${reasons.map(reason => `<span>${v3Text(reason)}</span><br>`).join("")}` +
+      `<strong>${reviewAction(row.trade_score.score)}</strong></button>`;
+  }).join("") : "No ranked setups available.";
+  v3El("bestSetups").querySelectorAll("[data-best-ticker]").forEach(button => button.addEventListener("click", () => {
+    const row = rows.find(item => item.ticker === button.dataset.bestTicker);
+    if (row) { activeCandidate = row; renderCandidate(row); }
+  }));
   v3El("v3Heatmap").innerHTML = rows.map(row => {
     const classification = row.trade_score && row.trade_score.classification;
     const cls = classification === "High Conviction" ? "up" : classification === "Medium Conviction" ? "neutral" :
@@ -58,17 +98,26 @@ async function loadMarketIntelligence(market) {
     const data = await opportunityJSON(`./api/market-health?market_snapshot=${encodeURIComponent(market.snapshot_id)}`);
     if (!opportunityMarket || opportunityMarket.snapshot_id !== market.snapshot_id) return;
     marketIntelligence = data;
-    const index = symbol => data.indexes[symbol].error ? `${symbol}: unavailable` :
-      `${symbol}: ${data.indexes[symbol].above_ema50 ? "above" : "below"} 50 EMA`;
-    v3El("marketHealth").textContent =
-      `Health proxy: ${data.health_score == null ? "Unavailable" : data.health_score + " / 100"} · ` +
-      `${["SPY", "QQQ", "IWM"].map(index).join(" · ")} · VIX ${v3Num(data.vix)} · ` +
-      `Market breadth: unavailable · Advance/decline: unavailable · Data ${data.as_of}`;
+    const card = (name, value, cls) => `<div class="desk-card"><strong>${v3Text(name)}</strong><span class="${cls}">${v3Text(value)}</span></div>`;
+    const index = symbol => {
+      const item = data.indexes[symbol];
+      const label = item.error ? "Unavailable" : item.status || (item.above_ema50 ? "Bullish" : "Bearish");
+      return card(symbol, label, label === "Bullish" ? "desk-good" : label === "Bearish" ? "desk-risk" : "desk-caution");
+    };
+    const vixLabel = data.vix < 20 ? "Low" : data.vix < 30 ? "Medium" : "High";
+    v3El("marketHealth").innerHTML = [
+      ...["SPY", "QQQ", "IWM"].map(index),
+      card("VIX", `${v3Num(data.vix)} · ${vixLabel}`, vixLabel === "Low" ? "desk-good" : vixLabel === "High" ? "desk-risk" : "desk-caution"),
+      card("Breadth / advance-decline", "Unavailable", "desk-caution"),
+      card("Health proxy", data.health_score == null ? "Unavailable" : `${data.health_score} / 100`, ""),
+      card("Data date", data.as_of, ""),
+    ].join("");
     v3El("sectorLeadership").innerHTML = `<div class="table-wrap"><table class="table"><thead><tr>` +
       `<th>Sector</th><th>Proxy</th><th>Score</th><th>Excess vs SPY</th><th>Leadership</th></tr></thead><tbody>` +
       data.sectors.map(row => `<tr><td>${v3Text(row.sector)}</td><td>${v3Text(row.symbols.join(", "))}</td>` +
         `<td>${v3Num(row.score, 1)}</td><td>${v3Pct(row.excess_return)}</td>` +
         `<td>${v3Text(row.error || row.leadership)}</td></tr>`).join("") + `</tbody></table></div>`;
+    renderV3Opportunities(opportunityRows, opportunityMarket);
     if (activeCandidate) renderV3Candidate(activeCandidate);
   } catch (error) {
     if (opportunityMarket && opportunityMarket.snapshot_id !== market.snapshot_id) return;
@@ -86,22 +135,30 @@ function sectorForCandidate(sector) {
 
 function renderV3Candidate(candidate) {
   const decision = candidate.decision;
-  if (!decision) return;
-  v3El("predictionOutlook").innerHTML = decision.outlooks.map(row =>
-    `<span style="display:inline-block;margin:4px 14px 4px 0">${row.trading_days}-day: up ${v3Pct(row.prob_up)} ` +
-    `(score distance ${v3Pct(row.score_distance)})</span>`).join("") +
-    `<p>${v3Text(decision.horizon_agreement)}</p>`;
+  if (!decision || !Array.isArray(decision.outlooks) || !Number.isInteger(decision.agreement_count)) {
+    for (const id of ["predictionOutlook", "tradeSetup", "scoreExplanation", "decisionSummary", "coachInsight"]) {
+      v3El(id).textContent = "Decision data unavailable. Restart the dashboard server and analyze again.";
+    }
+    return;
+  }
+  v3El("predictionOutlook").innerHTML = decision.outlooks.map((row, index) => {
+    const previous = index ? decision.outlooks[index - 1].prob_up : null;
+    const arrow = previous == null ? "•" : row.prob_up > previous ? "↑" : row.prob_up < previous ? "↓" : "→";
+    return `<span style="display:inline-block;margin:4px 14px 4px 0">${arrow} ${row.trading_days}-day: up ${v3Pct(row.prob_up)} ` +
+      `(score distance ${v3Pct(row.score_distance)})</span>`;
+  }).join("") +
+    `<p>${v3Text(decision.horizon_agreement)} · ${decision.agreement_count}/4 ${v3Text(decision.agreement_direction)} ` +
+    `(${decision.agreement_count === 4 ? "strong" : decision.agreement_count === 3 ? "moderate" : "mixed"} agreement) · ` +
+    `arrows compare up scores between horizons, not predicted prices.</p>`;
   const setup = decision.setup;
-  const earningsDate = candidate.metadata.earnings_date;
-  const daysToEarnings = earningsDate ? Math.round((Date.parse(`${earningsDate}T00:00:00Z`) -
-    Date.parse(`${candidate.recorded_at.slice(0, 10)}T00:00:00Z`)) / 86400000) : null;
-  const earnings = daysToEarnings != null && Number.isFinite(daysToEarnings) && daysToEarnings >= 0 ?
-    `${earningsDate} (${daysToEarnings} calendar days)` : "Unavailable";
-  v3El("tradeSetup").innerHTML = !setup ? "Unavailable: ATR-derived levels are not positive." :
+  const earnings = earningsInfo(candidate);
+  v3El("tradeSetup").innerHTML = (!setup ? "Unavailable: ATR-derived levels are not positive.<br>" :
     `<strong>${v3Text(candidate.ticker)}</strong> · ${setup.horizon}-session reference horizon<br>` +
     `Entry: ${v3Num(setup.entry_low)} – ${v3Num(setup.entry_high)} · Stop: ${v3Num(setup.stop)}<br>` +
     `Target 1: ${v3Num(setup.target_1)} · Target 2: ${v3Num(setup.target_2)}<br>` +
-    `Reward/risk from midpoint: ${v3Num(setup.reward_risk_1, 1)}:1 / ${v3Num(setup.reward_risk_2, 1)}:1 · Earnings date: ${v3Text(earnings)}`;
+    `Reward/risk from midpoint: ${v3Num(setup.reward_risk_1, 1)}:1 / ${v3Num(setup.reward_risk_2, 1)}:1<br>` +
+    `20-session support / resistance: ${v3Num(candidate.factors.support_20)} / ${v3Num(candidate.factors.resistance_20)} (context only)<br>`) +
+    `Earnings: ${v3Text(earnings.text)} · ATR volatility proxy: ${volatilityRisk(candidate.factors.atr_fraction)} (${v3Pct(candidate.factors.atr_fraction)})`;
   const explanation = decision.explanation;
   if (!explanation) {
     v3El("scoreExplanation").textContent = "Unranked: required score inputs are unavailable.";
@@ -116,15 +173,23 @@ function renderV3Candidate(candidate) {
   const sector = sectorForCandidate(candidate.metadata.sector);
   const sectorText = sector ? (sector.error || sector.leadership) : "Unavailable";
   const score = candidate.trade_score;
+  const componentLabels = { trend: "Trend", relative_strength: "Relative strength", model: "ML forecast", volume: "Volume", sentiment: "Sentiment" };
+  const components = score ? Object.entries(score.components).sort((a, b) => b[1] - a[1]) : [];
+  const balanced = components.length && components[0][1] === components[components.length - 1][1];
+  const strongest = !components.length ? "Unavailable" : balanced ? "Balanced" :
+    components.filter(item => item[1] === components[0][1]).map(item => componentLabels[item[0]]).join(", ");
+  const weakest = !components.length ? "Unavailable" : balanced ? "Balanced" :
+    components.filter(item => item[1] === components[components.length - 1][1]).map(item => componentLabels[item[0]]).join(", ");
   v3El("decisionSummary").textContent =
     `${candidate.ticker} · Score: ${score ? v3Num(score.score, 1) + " / 100, " + score.classification : "Unranked"} · ` +
     `Regime: ${candidate.market.regime} (context only) · Sector: ${candidate.metadata.sector || "Unknown"} (${sectorText}) · ` +
-    `Relative strength: ${candidate.factors.relative_strength} · ATR/close: ${v3Pct(candidate.factors.atr_fraction)} · ` +
-    `${score && score.score >= 65 ? "Review candidate and risks" : "Review inputs; no candidate designation"} · ` +
+    `Relative strength: ${candidate.factors.relative_strength} · Primary strength: ${strongest} · Primary weakness: ${weakest} · ` +
+    `ATR volatility: ${volatilityRisk(candidate.factors.atr_fraction)} · Earnings: ${earnings.text} · ` +
+    `Action: ${score ? reviewAction(score.score) : "Unranked; review missing inputs"} · ` +
     `Horizon: ${candidate.horizon} sessions.`;
   const coach = candidate.coach;
-  v3El("coachInsight").textContent = !coach || !coach.available ?
-    `Insufficient comparable completed snapshots (${coach ? coach.samples : 0}; at least 20 required). ` +
+  v3El("coachInsight").textContent = !coach ? "Historical comparison unavailable." : !coach.available ?
+    `Not enough historical observations yet (${coach.samples}; at least 20 required). ` +
       `Matches use the same horizon, regime and score group.` :
     `${coach.samples} matching prior snapshots · Win rate ${v3Pct(coach.win_rate)} · ` +
       `Average gain ${v3Pct(coach.average_gain)} · Average loss ${v3Pct(coach.average_loss)}. ` +
@@ -245,4 +310,10 @@ v3El("holdingForm").addEventListener("submit", async event => {
   }
 });
 v3El("cancelHoldingEdit").addEventListener("click", resetHoldingForm);
+v3El("quantResearch").addEventListener("toggle", () => {
+  if (v3El("quantResearch").open) {
+    renderAccuracyChart();
+    renderGauge();
+  }
+});
 v3El("holdingDate").value = new Date().toLocaleDateString("en-CA");

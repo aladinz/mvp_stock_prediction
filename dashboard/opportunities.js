@@ -4,6 +4,7 @@ let opportunityRows = [];
 let opportunityRun = null;
 let opportunityRefreshRequested = false;
 let activeCandidate = null;
+let candidateAnalysisInProgress = false;
 
 const opportunityEl = id => document.getElementById(id);
 const opportunityPercent = value => value == null ? "Unavailable" : `${(value * 100).toFixed(2)}%`;
@@ -11,6 +12,9 @@ const opportunityNumber = value => value == null ? "Unavailable" : Number(value)
 
 async function opportunityJSON(url, options) {
   const response = await fetch(url, options);
+  if (response.headers && !response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(`Dashboard API unavailable (${response.status}); restart with python start_dashboard.py.`);
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
   return data;
@@ -70,8 +74,8 @@ function renderOpportunities() {
       activeCandidate = opportunityRows.find(row => row.ticker === button.dataset.candidate);
       renderCandidate(activeCandidate);
     });
-    renderV3Opportunities(opportunityRows, opportunityMarket);
   });
+  renderV3Opportunities(opportunityRows, opportunityMarket);
 }
 
 function renderCandidate(row) {
@@ -221,6 +225,15 @@ async function updateOpportunityWatchlist() {
           `Finished: ${opportunityRows.length - failures} ranked, ${failures} unranked.`;
         showWatchlistResult();
         opportunityEl("sentimentStatus").textContent = "Watchlist news checked as part of ranking. Select a ticker for details.";
+        if (!activeCandidate && !candidateAnalysisInProgress) {
+          const ranked = opportunityRows.filter(row => row.trade_score)
+            .sort((a, b) => b.trade_score.score - a.trade_score.score || a.ticker.localeCompare(b.ticker));
+          const candidate = ranked[0] || opportunityRows.find(row => row.factors);
+          if (candidate) {
+            activeCandidate = candidate;
+            renderCandidate(candidate);
+          }
+        }
         await Promise.all([loadOpportunityHistory(), loadEvaluationHistory()]);
       }
     } catch (error) {
@@ -255,6 +268,7 @@ opportunityEl("candidateForm").addEventListener("submit", async event => {
   }
   const button = event.currentTarget.querySelector("button");
   button.disabled = true;
+  candidateAnalysisInProgress = true;
   clearV3Candidate("Calculating ticker analysis…");
   try {
     const candidate = await requestCandidate(opportunityEl("candidateTicker").value.trim(),
@@ -277,6 +291,7 @@ opportunityEl("candidateForm").addEventListener("submit", async event => {
   } catch (error) {
     clearV3Candidate(`Ticker analysis failed: ${error.message}`);
   } finally {
+    candidateAnalysisInProgress = false;
     button.disabled = false;
   }
 });

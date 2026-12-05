@@ -106,6 +106,8 @@ def technical_factors(prices: pd.DataFrame, market: dict) -> dict:
     return {
         "as_of": market["as_of"], "close": latest, **emas, "rsi14": rsi, "atr14": atr,
         "atr_fraction": atr / latest, "volume_ratio": volume_ratio,
+        "support_20": float(low.iloc[-20:].min()),
+        "resistance_20": float(high.iloc[-20:].max()),
         "distance_52w_high": float(latest / high.iloc[-252:].max() - 1),
         "gap": float(prices["open"].iloc[-1] / close.iloc[-2] - 1),
         "return_20d": ticker_return, "rs_spy": rs_spy, "rs_qqq": rs_qqq,
