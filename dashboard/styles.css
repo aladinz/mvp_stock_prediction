@@ -489,6 +489,43 @@ body {
   border: 1px solid rgba(79,142,247,0.2);
 }
 
+/* ── Trader analysis panels ─────────────────────────────────────────────── */
+.analysis-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.analysis-heading .panel__title { font-size: 19px; line-height: 1.3; }
+.analysis-kicker { display: block; color: #8ebaff; font-size: 10px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; margin-bottom: 5px; }
+.analysis-tag { flex-shrink: 0; border: 1px solid rgba(142,186,255,0.3); border-radius: 999px; padding: 4px 10px; color: #c4d9ff; background: rgba(79,142,247,0.1); font-size: 11px; font-weight: 600; }
+.analysis-description { color: var(--text-muted); font-size: 12px; margin-top: 8px; }
+.analysis-content { margin-top: 18px; color: var(--text-secondary); }
+.analysis-search { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 18px; }
+.analysis-search label { flex-basis: 100%; margin-bottom: -4px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.analysis-search .input { flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.analysis-button { min-height: 40px; justify-content: center; padding: 9px 18px; color: #fff; background: #285db5; border-color: #568be3; }
+.analysis-button:hover, .analysis-button:focus-visible { background: #356dcc; border-color: #9dc0ff; }
+.analysis-button:disabled { opacity: 0.65; cursor: wait; }
+.insight-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 18px; margin-bottom: 12px; }
+.insight-title { color: var(--text-primary); font-size: 17px; font-weight: 700; }
+.insight-meta { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.insight-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
+.insight-item { min-width: 0; border: 1px solid rgba(142,186,255,0.17); border-radius: 10px; padding: 12px 14px; background: rgba(5,8,18,0.3); }
+.insight-item__label { display: block; color: var(--text-muted); font-size: 11px; font-weight: 600; margin-bottom: 4px; }
+.insight-item__value { display: block; color: var(--text-primary); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.insight-item__detail { display: block; color: var(--text-muted); font-size: 11px; margin-top: 4px; }
+.insight-note { margin-top: 12px; padding: 10px 13px; border-left: 3px solid #6aa3ff; border-radius: 4px 8px 8px 4px; background: rgba(79,142,247,0.08); color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.insight-bar { height: 5px; margin-top: 10px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.insight-bar span { display: block; height: 100%; border-radius: inherit; background: #78aaff; }
+.holding-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); align-items: end; gap: 12px; margin: 18px 0; }
+.holding-form label { display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; font-weight: 600; min-width: 0; }
+.holding-form input, .holding-form select { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); color-scheme: dark; font: inherit; }
+.holding-form input::placeholder { color: var(--text-muted); }
+.holding-form input:focus, .holding-form select:focus { outline: 2px solid #8ebaff; outline-offset: 1px; }
+.holding-form .btn { min-height: 40px; justify-content: center; }
+#holdingsBody { font-variant-numeric: tabular-nums; }
+#portfolioSummary:not(:empty) { margin-bottom: 16px; }
+@media (max-width: 480px) {
+  .analysis-heading { flex-wrap: wrap; }
+  .analysis-search .input, .analysis-search .btn { max-width: none; flex-basis: 100%; }
+}
+
 /* ── Badges ─────────────────────────────────────────────────────────────── */
 .badge {
   display: inline-flex;

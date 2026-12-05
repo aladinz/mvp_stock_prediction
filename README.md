@@ -197,7 +197,9 @@ targets and a short analysis summary in the Trade Setup section. The
 highest-ranked candidate is selected after the refresh
 unless a user selection or manual analysis is already active. Advanced Quant
 Research is collapsed by default and retains the historical model diagnostics.
-Dashboard text and setup-card controls use high-contrast colors for readability.
+Ticker analysis, outlook, setup, score, decision, coach and local portfolio
+panels group their values into responsive cards; text and controls use
+high-contrast colors for readability.
 Analyze Any Ticker shows the 1-, 5-, 10- and 21-session model up scores,
 direction agreement and arrows comparing scores between horizons, not prices.
 A score of 50% is neutral; score distance and agreement are not calibrated

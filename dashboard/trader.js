@@ -7,6 +7,11 @@ const v3El = id => document.getElementById(id);
 const v3Pct = value => value == null ? "Unavailable" : `${(value * 100).toFixed(2)}%`;
 const v3Num = (value, places = 2) => value == null ? "Unavailable" : Number(value).toFixed(places);
 const v3Text = value => esc(value == null ? "Unavailable" : String(value));
+const insightItem = (label, value, detail = null) =>
+  `<div class="insight-item"><span class="insight-item__label">${v3Text(label)}</span>` +
+  `<span class="insight-item__value">${v3Text(value)}</span>` +
+  (detail == null ? "" : `<span class="insight-item__detail">${v3Text(detail)}</span>`) + `</div>`;
+const insightGrid = items => `<div class="insight-grid">${items.join("")}</div>`;
 
 function earningsInfo(candidate) {
   const date = candidate.metadata.earnings_date;
@@ -145,40 +150,54 @@ function renderV3Candidate(candidate) {
     }
     return;
   }
-  v3El("predictionOutlook").innerHTML = decision.outlooks.map((row, index) => {
+  const outlookCards = decision.outlooks.map((row, index) => {
     const previous = index ? decision.outlooks[index - 1].prob_up : null;
     const arrow = previous == null ? "•" : row.prob_up > previous ? "↑" : row.prob_up < previous ? "↓" : "→";
-    return `<span style="display:inline-block;margin:4px 14px 4px 0">${arrow} ${row.trading_days}-day: up ${v3Pct(row.prob_up)} ` +
-      `(score distance ${v3Pct(row.score_distance)})</span>`;
-  }).join("") +
-    `<p>${v3Text(decision.horizon_agreement)} · ${decision.agreement_count}/4 ${v3Text(decision.agreement_direction)} ` +
+    return insightItem(`${row.trading_days}-day outlook`, `${arrow} ${v3Pct(row.prob_up)} up`,
+      `Score distance ${v3Pct(row.score_distance)}`);
+  });
+  v3El("predictionOutlook").innerHTML = insightGrid(outlookCards) +
+    `<div class="insight-note">${v3Text(decision.horizon_agreement)} · ${v3Text(decision.agreement_count)}/4 ${v3Text(decision.agreement_direction)} ` +
     `(${decision.agreement_count === 4 ? "strong" : decision.agreement_count === 3 ? "moderate" : "mixed"} agreement) · ` +
-    `arrows compare up scores between horizons, not predicted prices.</p>`;
+    `arrows compare up scores between horizons, not predicted prices.</div>`;
   const setup = decision.setup;
   const earnings = earningsInfo(candidate);
   const score = candidate.trade_score;
   v3El("tradeSetup").innerHTML =
-    `<strong>${v3Text(candidate.ticker)}</strong> · Price data: ${v3Text(candidate.as_of)}<br>` +
-    `Score: ${score ? `${v3Num(score.score, 1)} / 100 · ${v3Text(score.classification)}` : "Unranked"} · ` +
-    `Trend: ${v3Num(candidate.factors.trend_score, 0)} / 100 · ` +
-    `Relative strength: ${v3Text(candidate.factors.relative_strength)} · Regime: ${v3Text(candidate.market.regime)}<br>` +
-    (!setup ? "Unavailable: ATR-derived levels are not positive.<br>" :
-    `${setup.horizon}-session reference horizon<br>` +
-    `Entry: ${v3Num(setup.entry_low)} – ${v3Num(setup.entry_high)} · Stop: ${v3Num(setup.stop)}<br>` +
-    `Target 1: ${v3Num(setup.target_1)} · Target 2: ${v3Num(setup.target_2)}<br>` +
-    `Reward/risk from midpoint: ${v3Num(setup.reward_risk_1, 1)}:1 / ${v3Num(setup.reward_risk_2, 1)}:1<br>` +
-    `20-session support / resistance: ${v3Num(candidate.factors.support_20)} / ${v3Num(candidate.factors.resistance_20)} (context only)<br>`) +
-    `Earnings: ${v3Text(earnings.text)} · ATR volatility proxy: ${volatilityRisk(candidate.factors.atr_fraction)} (${v3Pct(candidate.factors.atr_fraction)})`;
+    `<div class="insight-header"><strong class="insight-title">${v3Text(candidate.ticker)}</strong>` +
+    `<span class="insight-meta">Price data: ${v3Text(candidate.as_of)}${setup ? ` · ${v3Text(setup.horizon)}-session reference horizon` : ""}</span></div>` +
+    insightGrid([
+      insightItem("Trade score", score ? `${v3Num(score.score, 1)} / 100 · ${score.classification}` : "Unranked"),
+      insightItem("Trend", `${v3Num(candidate.factors.trend_score, 0)} / 100`),
+      insightItem("Relative strength", candidate.factors.relative_strength),
+      insightItem("Regime", candidate.market.regime),
+    ]) +
+    (!setup ? `<div class="insight-note">Unavailable: ATR-derived levels are not positive.</div>` :
+      `<div class="analysis-content">${insightGrid([
+        insightItem("Entry", `${v3Num(setup.entry_low)} – ${v3Num(setup.entry_high)}`),
+        insightItem("Initial stop", v3Num(setup.stop)),
+        insightItem("Target 1", v3Num(setup.target_1)),
+        insightItem("Target 2", v3Num(setup.target_2)),
+        insightItem("Reward/risk from midpoint", `${v3Num(setup.reward_risk_1, 1)}:1 / ${v3Num(setup.reward_risk_2, 1)}:1`),
+        insightItem("20-session support / resistance", `${v3Num(candidate.factors.support_20)} / ${v3Num(candidate.factors.resistance_20)}`, "Context only"),
+      ])}</div>`) +
+    `<div class="insight-note">Earnings: ${v3Text(earnings.text)} · ATR volatility proxy: ${v3Text(volatilityRisk(candidate.factors.atr_fraction))} (${v3Pct(candidate.factors.atr_fraction)})</div>`;
   const explanation = decision.explanation;
   if (!explanation) {
     v3El("scoreExplanation").textContent = "Unranked: required score inputs are unavailable.";
   } else {
     const labels = { trend: ["Trend", 40], relative_strength: ["Relative strength", 25],
       model: ["ML forecast", 20], volume: ["Volume", 10], sentiment: ["Sentiment", 5] };
-    v3El("scoreExplanation").innerHTML = Object.entries(labels).map(([key, [label, max]]) =>
-      `${label}: ${v3Num(explanation.contributions[key])} / ${max}`).join(" · ") +
-      `<br>Before ATR risk: ${v3Num(explanation.before_risk)} · ATR adjustment: ${v3Num(explanation.risk_adjustment)} ` +
-      `(× ${v3Num(explanation.risk_multiplier, 3)}) · Final: ${v3Num(explanation.score)} / 100`;
+    const factors = Object.entries(labels).map(([key, [label, max]]) => {
+      const value = explanation.contributions[key];
+      const width = Math.max(0, Math.min(100, value / max * 100));
+      return `<div class="insight-item"><span class="insight-item__label">${v3Text(label)}</span>` +
+        `<span class="insight-item__value">${v3Num(value)} / ${max}</span>` +
+        `<div class="insight-bar" aria-hidden="true"><span style="width:${width}%"></span></div></div>`;
+    });
+    v3El("scoreExplanation").innerHTML = insightGrid(factors) +
+      `<div class="insight-note">Before ATR risk: ${v3Num(explanation.before_risk)} · ATR adjustment: ${v3Num(explanation.risk_adjustment)} ` +
+      `(× ${v3Num(explanation.risk_multiplier, 3)}) · Final: ${v3Num(explanation.score)} / 100</div>`;
   }
   const sector = sectorForCandidate(candidate.metadata.sector);
   const sectorText = sector ? (sector.error || sector.leadership) : "Unavailable";
@@ -189,22 +208,36 @@ function renderV3Candidate(candidate) {
     components.filter(item => item[1] === components[0][1]).map(item => componentLabels[item[0]]).join(", ");
   const weakest = !components.length ? "Unavailable" : balanced ? "Balanced" :
     components.filter(item => item[1] === components[components.length - 1][1]).map(item => componentLabels[item[0]]).join(", ");
-  v3El("decisionSummary").textContent =
-    `${candidate.ticker} · Score: ${score ? v3Num(score.score, 1) + " / 100, " + score.classification : "Unranked"} · ` +
-    `Regime: ${candidate.market.regime} (context only) · Sector: ${candidate.metadata.sector || "Unknown"} (${sectorText}) · ` +
-    `Relative strength: ${candidate.factors.relative_strength} · Primary strength: ${strongest} · Primary weakness: ${weakest} · ` +
-    `ATR volatility: ${volatilityRisk(candidate.factors.atr_fraction)} · Earnings: ${earnings.text} · ` +
-    `Action: ${score ? reviewAction(score.score) : "Unranked; review missing inputs"} · ` +
-    `Horizon: ${candidate.horizon} sessions.`;
+  v3El("decisionSummary").innerHTML =
+    `<div class="insight-header"><strong class="insight-title">${v3Text(candidate.ticker)}</strong>` +
+    `<span class="insight-meta">${v3Text(candidate.horizon)}-session reference horizon</span></div>` +
+    insightGrid([
+      insightItem("Action", score ? reviewAction(score.score) : "Unranked; review missing inputs"),
+      insightItem("Score", score ? `${v3Num(score.score, 1)} / 100 · ${score.classification}` : "Unranked"),
+      insightItem("Regime", candidate.market.regime, "Context only"),
+      insightItem("Sector", `${candidate.metadata.sector || "Unknown"} (${sectorText})`),
+      insightItem("Relative strength", candidate.factors.relative_strength),
+      insightItem("Primary strength", strongest),
+      insightItem("Primary weakness", weakest),
+      insightItem("ATR volatility", volatilityRisk(candidate.factors.atr_fraction)),
+      insightItem("Earnings", earnings.text),
+    ]);
   const coach = candidate.coach;
-  v3El("coachInsight").textContent = !coach ? "Historical comparison unavailable." : !coach.available ?
-    `Not enough historical observations yet (${coach.samples}; at least 20 required). ` +
-      `Matches use the same horizon, regime and score group.` :
-    `${coach.samples} matching prior snapshots · Win rate ${v3Pct(coach.win_rate)} · ` +
-      `Average gain ${v3Pct(coach.average_gain)} · Average loss ${v3Pct(coach.average_loss)}. ` +
-      `Same horizon, regime and score group; results are observational, not calibrated confidence. ` +
-      (coach.best_regime ? `Best regime: ${coach.best_regime.regime}; worst: ${coach.worst_regime.regime}, by mean outcome with at least 20 snapshots per regime.` :
-        `Best/worst regime unavailable; at least two regimes need 20 snapshots each.`);
+  if (!coach || !coach.available) {
+    v3El("coachInsight").textContent = !coach ? "Historical comparison unavailable." :
+      `Not enough historical observations yet (${coach.samples}; at least 20 required). Matches use the same horizon, regime and score group.`;
+  } else {
+    v3El("coachInsight").innerHTML = insightGrid([
+      insightItem("Matching prior snapshots", coach.samples),
+      insightItem("Win rate", v3Pct(coach.win_rate)),
+      insightItem("Average gain", v3Pct(coach.average_gain)),
+      insightItem("Average loss", v3Pct(coach.average_loss)),
+      insightItem("Best regime", coach.best_regime ? coach.best_regime.regime : "Unavailable"),
+      insightItem("Worst regime", coach.worst_regime ? coach.worst_regime.regime : "Unavailable"),
+    ]) + `<div class="insight-note">Same horizon, regime and score group; results are observational, not calibrated confidence. ` +
+      (coach.best_regime ? `Regimes are compared by mean outcome with at least 20 snapshots per regime.` :
+        `Best/worst regime unavailable; at least two regimes need 20 snapshots each.`) + `</div>`;
+  }
   loadPortfolio(candidate);
 }
 
@@ -243,12 +276,16 @@ async function loadPortfolio(candidate = activeCandidate) {
       `${c.candidate_etf_overlap.length ? "; present in supplied ETF constituents: " + c.candidate_etf_overlap.join(", ") : ""}. ` +
       `Diversification impact cannot be quantified without a proposed allocation.` : "";
     v3El("portfolioStatus").textContent = `${data.holdings.length} locally stored holdings. No broker connection.`;
-    v3El("portfolioSummary").textContent =
-      `Manual sector exposure: ${group(c.sectors)}. Industry: ${group(c.industries)}. ` +
-      `Duplicate tickers: ${c.duplicates.join(", ") || "None"}. ETF overlap: ${overlap}. ` +
-      `High positive correlations: ${correlation}. Missing local prices: ${c.price_data_unavailable.join(", ") || "None"}. ` +
-      `Unassessable pairs: ${c.correlation_unavailable.length ? c.correlation_unavailable.map(row => `${row.left}/${row.right} (${row.reason})`).join("; ") : "None"}. ` +
-      `ETF constituent coverage may be incomplete. ${candidateContext}`;
+    v3El("portfolioSummary").innerHTML = insightGrid([
+      insightItem("Manual sector exposure", group(c.sectors)),
+      insightItem("Industry exposure", group(c.industries)),
+      insightItem("Duplicate tickers", c.duplicates.join(", ") || "None"),
+      insightItem("ETF overlap", overlap),
+      insightItem("High positive correlations", correlation),
+      insightItem("Missing local prices", c.price_data_unavailable.join(", ") || "None"),
+      insightItem("Unassessable pairs", c.correlation_unavailable.length ?
+        c.correlation_unavailable.map(row => `${row.left}/${row.right} (${row.reason})`).join("; ") : "None"),
+    ]) + `<div class="insight-note">ETF constituent coverage may be incomplete. ${v3Text(candidateContext)}</div>`;
     v3El("holdingsBody").innerHTML = data.holdings.map(row =>
       `<tr><td>${v3Text(row.ticker)}</td><td>${v3Num(row.shares)}</td><td>${v3Num(row.market_value)}</td>` +
       `<td>${v3Num(row.cost_basis)}</td><td>${v3Text(row.account_type)}</td><td>${v3Text(row.asset_class)}</td>` +

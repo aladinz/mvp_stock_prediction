@@ -85,18 +85,25 @@ function renderCandidate(row) {
   const contributors = Object.entries(f.trend_contributors)
     .map(([name, passed]) => `${passed ? "Yes" : "No"}: ${name}`).join(" · ");
   opportunityEl("candidateDetails").innerHTML =
-    `<strong>${esc(row.ticker)} · ${row.horizon} trading days</strong><br>` +
-    `Data: ${esc(row.as_of)} · Calculated: ${esc(row.recorded_at)} · Market: ${esc(row.market.regime)}<br>` +
-    `Trade score: ${score ? opportunityNumber(score.score) + " / 100 · " + esc(score.classification) : "Unranked"}<br>` +
-    `Trend: ${opportunityNumber(f.trend_score)} / 100 · ${esc(contributors)}<br>` +
-    `Relative strength: ${esc(f.relative_strength)} · SPY ${opportunityPercent(f.rs_spy)} · QQQ ${opportunityPercent(f.rs_qqq)}<br>` +
-    `RSI 14: ${opportunityNumber(f.rsi14)} · ATR 14: ${opportunityNumber(f.atr14)} (${opportunityPercent(f.atr_fraction)}) · Volume ratio: ${opportunityNumber(f.volume_ratio)}<br>` +
-    `EMA 20 / 50 / 200: ${opportunityNumber(f.ema20)} / ${opportunityNumber(f.ema50)} / ${opportunityNumber(f.ema200)} · ` +
-    `52-week high distance: ${opportunityPercent(f.distance_52w_high)} · Gap: ${opportunityPercent(f.gap)}<br>` +
-    `Model up score: ${opportunityPercent(row.model_score)} · ATR multiplier: ${score ? score.risk_multiplier.toFixed(3) : "Unavailable"}<br>` +
-    (news.error ? `Headline sentiment unavailable: ${esc(news.error)}` :
-      `Headline sentiment: ${esc(news.sentiment)} (${opportunityNumber(news.score)}) · News count: ${news.headline_count} · Trend: ${esc(news.trend)} · Latest: ${esc(news.latest_published)}`) +
-    (row.metadata.warning ? `<br>Metadata: ${esc(row.metadata.warning)}` : "");
+    `<div class="insight-header"><strong class="insight-title">${v3Text(row.ticker)} · ${v3Text(row.horizon)} trading days</strong>` +
+    `<span class="insight-meta">Data: ${v3Text(row.as_of)} · Calculated: ${v3Text(row.recorded_at)} · Market: ${v3Text(row.market.regime)}</span></div>` +
+    insightGrid([
+      insightItem("Trade score", score ? `${opportunityNumber(score.score)} / 100 · ${score.classification}` : "Unranked"),
+      insightItem("Trend", `${opportunityNumber(f.trend_score)} / 100`),
+      insightItem("Relative strength", f.relative_strength, `SPY ${opportunityPercent(f.rs_spy)} · QQQ ${opportunityPercent(f.rs_qqq)}`),
+      insightItem("RSI 14", opportunityNumber(f.rsi14)),
+      insightItem("ATR 14", `${opportunityNumber(f.atr14)} (${opportunityPercent(f.atr_fraction)})`),
+      insightItem("Volume ratio", opportunityNumber(f.volume_ratio)),
+      insightItem("EMA 20 / 50 / 200", `${opportunityNumber(f.ema20)} / ${opportunityNumber(f.ema50)} / ${opportunityNumber(f.ema200)}`),
+      insightItem("52-week high distance", opportunityPercent(f.distance_52w_high)),
+      insightItem("Gap", opportunityPercent(f.gap)),
+      insightItem("Model up score", opportunityPercent(row.model_score)),
+      insightItem("ATR multiplier", score ? score.risk_multiplier.toFixed(3) : "Unavailable"),
+      insightItem("Headline sentiment", news.error ? `Unavailable: ${news.error}` : `${news.sentiment} (${opportunityNumber(news.score)})`,
+        news.error ? null : `News count: ${news.headline_count} · Trend: ${news.trend} · Latest: ${news.latest_published}`),
+    ]) +
+    `<div class="insight-note">Trend contributors: ${v3Text(contributors)}</div>` +
+    (row.metadata.warning ? `<div class="insight-note">Metadata: ${v3Text(row.metadata.warning)}</div>` : "");
   renderV3Candidate(row);
 }
 

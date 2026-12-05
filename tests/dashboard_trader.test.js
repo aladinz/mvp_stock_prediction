@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function dashboard() {
+function dashboard(portfolio = null) {
   const elements = new Map();
   const document = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -16,9 +16,10 @@ function dashboard() {
   const context = vm.createContext({
     document, activeCandidate: null, opportunityMarket: null,
     esc: value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;"),
+    opportunityJSON: async () => portfolio,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "dashboard", "trader.js"), "utf8"), context);
-  vm.runInContext("loadPortfolio = async () => {}", context);
+  if (!portfolio) vm.runInContext("loadPortfolio = async () => {}", context);
   return { run: code => vm.runInContext(code, context), el: id => document.getElementById(id) };
 }
 
@@ -41,9 +42,9 @@ test("decision panel displays four outlooks, score risk adjustment and setup", (
     },
   };
   app.run(`renderV3Candidate(${JSON.stringify(candidate)})`);
-  assert.match(app.el("predictionOutlook").innerHTML, /1-day:.*5-day:.*10-day:.*21-day:/);
+  assert.match(app.el("predictionOutlook").innerHTML, /1-day outlook.*5-day outlook.*10-day outlook.*21-day outlook/);
   assert.match(app.el("tradeSetup").innerHTML, /10 calendar days.*Moderate earnings risk/);
-  assert.match(app.el("scoreExplanation").innerHTML, /Sentiment: 5.00 \/ 5.*ATR adjustment: -7.00/);
+  assert.match(app.el("scoreExplanation").innerHTML, /Sentiment.*5.00 \/ 5.*ATR adjustment: -7.00/);
   assert.match(app.el("coachInsight").textContent, /at least 20 required/);
   app.run(`clearV3Candidate("Refreshing")`);
   assert.equal(app.el("tradeSetup").textContent, "Refreshing");
@@ -111,6 +112,36 @@ test("selecting a setup card shows its levels and summary and focuses the setup"
   button.click();
   assert.equal(app.run("activeCandidate.ticker"), "BBB");
   assert.equal(focused, true);
-  assert.match(app.el("tradeSetup").innerHTML, /BBB.*Score: 80.0.*Trend: 80.*Outperformer.*BULL/);
-  assert.match(app.el("tradeSetup").innerHTML, /Entry: 99.00.*Stop: 94.00.*Target 1: 106.00.*Target 2: 112.00/);
+  assert.match(app.el("tradeSetup").innerHTML, /BBB.*Trade score.*80.0.*Trend.*80.*Outperformer.*BULL/);
+  assert.match(app.el("tradeSetup").innerHTML, /Entry.*99.00.*Initial stop.*94.00.*Target 1.*106.00.*Target 2.*112.00/);
+});
+
+test("available coach statistics are displayed and dynamic text is escaped", () => {
+  const app = dashboard();
+  const candidate = {
+    ticker: "<TEST>", as_of: "2026-12-04", horizon: 5, recorded_at: "2026-12-05T00:00:00Z",
+    factors: { trend_score: 70, relative_strength: "Neutral", atr_fraction: 0.03 },
+    metadata: { sector: "<unsafe>", earnings_date: null }, market: { regime: "BULL" },
+    trade_score: { score: 60, classification: "Weak Edge", components: { trend: 70 } },
+    decision: { outlooks: [], horizon_agreement: "Mixed", agreement_count: 2, agreement_direction: "mixed", setup: null, explanation: null },
+    coach: { samples: 20, available: true, win_rate: 0.6, average_gain: 0.04, average_loss: -0.02,
+      best_regime: { regime: "BULL" }, worst_regime: { regime: "BEAR" } },
+  };
+  app.run(`renderV3Candidate(${JSON.stringify(candidate)})`);
+  assert.match(app.el("tradeSetup").innerHTML, /&lt;TEST&gt;.*ATR-derived levels are not positive/);
+  assert.match(app.el("decisionSummary").innerHTML, /&lt;unsafe&gt;/);
+  assert.match(app.el("coachInsight").innerHTML, /Matching prior snapshots.*20.*Win rate.*60.00%.*BULL.*BEAR/);
+});
+
+test("portfolio summary preserves context and escapes holding-derived text", async () => {
+  const portfolio = { holdings: [], context: {
+    sectors: [{ name: "<Sector>", fraction: 0.5, level: "High" }], industries: [], duplicates: [],
+    correlations: [], etf_overlaps: [], candidate_held: false, candidate_sector_exposure: null,
+    candidate_etf_overlap: [], price_data_unavailable: [], correlation_unavailable: [],
+  } };
+  const app = dashboard(portfolio);
+  await app.run("loadPortfolio(null)");
+  assert.match(app.el("portfolioStatus").textContent, /0 locally stored holdings/);
+  assert.match(app.el("portfolioSummary").innerHTML, /Manual sector exposure.*&lt;Sector&gt;: 50.00% \(High\)/);
+  assert.match(app.el("portfolioSummary").innerHTML, /ETF constituent coverage may be incomplete/);
 });
