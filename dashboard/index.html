@@ -21,7 +21,7 @@
   <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Stock Prediction Engine</title>
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
   <style>
     /* ── FORCED OVERRIDES – bypasses CSS cache ── */
     .panel {
@@ -42,7 +42,7 @@
       background: linear-gradient(135deg, #1e2e47 0%, #162035 100%) !important;
       border: 1px solid rgba(79,142,247,0.22) !important;
     }
-    .metric-item__label { color: #8993ab !important; }
+    .metric-item__label { color: var(--text-muted) !important; }
     .chart-wrap {
       background: rgba(5,8,18,0.55) !important;
       border: 1px solid rgba(79,142,247,0.22) !important;
@@ -66,11 +66,11 @@
       background: rgba(79,142,247,0.2) !important;
       border: 1px solid rgba(79,142,247,0.3) !important;
     }
-    .section-label__text { color: #8993ab !important; }
+    .section-label__text { color: var(--text-muted) !important; }
     .panel__badge {
       background: rgba(79,142,247,0.1) !important;
       border-color: rgba(79,142,247,0.25) !important;
-      color: #8993ab !important;
+      color: var(--text-muted) !important;
     }
 
     /* ── Export button ── */
@@ -79,7 +79,7 @@
 
     /* ── Conviction Heatmap ── */
     .heat-grid { display: flex; flex-wrap: wrap; gap: 10px; }
-    .heat-tile { flex: 1 1 calc(10% - 10px); min-width: 88px; padding: 14px 10px 11px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default; transition: transform 0.2s, box-shadow 0.2s; border: 1px solid transparent; }
+    .heat-tile { flex: 1 1 calc(10% - 10px); min-width: 88px; padding: 14px 10px 11px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default; transition: transform 0.2s, box-shadow 0.2s; border: 1px solid transparent; color:var(--text-primary); }
     .heat-tile--up   { background: linear-gradient(160deg, rgba(45,212,160,0.2) 0%, rgba(45,212,160,0.08) 100%); border-color: rgba(45,212,160,0.32); }
     .heat-tile--down { background: linear-gradient(160deg, rgba(240,107,107,0.2) 0%, rgba(240,107,107,0.08) 100%); border-color: rgba(240,107,107,0.32); }
     .heat-tile--weak { background: rgba(245,200,66,0.1); border-color: rgba(245,200,66,0.22); }
@@ -87,30 +87,33 @@
     .desk-cards { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
     .desk-card { flex:1 1 150px; padding:12px; border:1px solid rgba(79,142,247,.25); border-radius:8px; background:rgba(5,8,18,.35); color:var(--text-primary); }
     .desk-card strong { display:block; margin-bottom:5px; }
+    button.desk-card { cursor:pointer; }
+    button.desk-card:hover, button.desk-card:focus-visible { border-color:#6aa3ff; outline:2px solid #6aa3ff; outline-offset:2px; }
+    #tradeSetupHeading { scroll-margin-top:85px; }
     .desk-good { color:#5fe8bc; } .desk-caution { color:#f5c842; } .desk-risk { color:#ff8585; }
     .heat-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
     .heat-tile__ticker { font-size: 12px; font-weight: 800; color: #eceff8; }
     .heat-tile__arrow  { font-size: 15px; }
     .heat-tile--up   .heat-tile__arrow { color: #2dd4a0; }
-    .heat-tile--down .heat-tile__arrow { color: #f06b6b; }
+    .heat-tile--down .heat-tile__arrow { color: #ff9292; }
     .heat-tile__prob { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .heat-tile__prob-label { font-size: 7.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(255,255,255,0.35); margin-top: 2px; }
+    .heat-tile__prob-label { font-size: 7.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-secondary); margin-top: 2px; }
     .heat-tile--up   .heat-tile__prob { color: #2dd4a0; }
-    .heat-tile--down .heat-tile__prob { color: #f06b6b; }
-    .heat-tile__sig { font-size: 8.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: rgba(255,255,255,0.4); margin-top: 1px; }
+    .heat-tile--down .heat-tile__prob { color: #ff9292; }
+    .heat-tile__sig { font-size: 8.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-secondary); margin-top: 1px; }
 
     /* ── Signal labels ── */
     .sig-label { display: inline-block; padding: 3px 9px; border-radius: 50px; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap; border: 1px solid transparent; }
     .sig--strong-buy  { background: rgba(45,212,160,0.18); color: #2dd4a0; border-color: rgba(45,212,160,0.35); }
     .sig--buy         { background: rgba(45,212,160,0.09); color: #5fe8bc; border-color: rgba(45,212,160,0.2); }
     .sig--watch       { background: rgba(245,200,66,0.12);  color: #f5c842; border-color: rgba(245,200,66,0.25); }
-    .sig--sell        { background: rgba(240,107,107,0.1);  color: #f06b6b; border-color: rgba(240,107,107,0.22); }
-    .sig--strong-sell { background: rgba(240,107,107,0.2);  color: #ff7070; border-color: rgba(240,107,107,0.38); }
+    .sig--sell        { background: rgba(240,107,107,0.1);  color: #ff9292; border-color: rgba(240,107,107,0.22); }
+    .sig--strong-sell { background: rgba(240,107,107,0.2);  color: #ff9292; border-color: rgba(240,107,107,0.38); }
 
     /* ── Days countdown badge ── */
     .days-badge { display: inline-block; font-size: 10px; font-weight: 600; color: #6aa3ff; background: rgba(79,142,247,0.1); border: 1px solid rgba(79,142,247,0.22); border-radius: 4px; padding: 1px 6px; margin-left: 5px; vertical-align: middle; }
     .days-badge--today { color: #f5c842; background: rgba(245,200,66,0.1); border-color: rgba(245,200,66,0.28); }
-    .days-badge--past  { color: #6a7290; background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.08); }
+    .days-badge--past  { color: var(--text-muted); background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.08); }
 
     /* ── Sentiment Engine panel ── */
     .sent-tile .heat-tile__arrow { font-size: 12px; }
@@ -120,13 +123,13 @@
     .heat-tile--confirm { box-shadow: 0 0 0 2px rgba(45,212,160,0.55), 0 4px 24px rgba(45,212,160,0.18); }
     .heat-tile__sent { font-size: 8px; font-weight: 700; letter-spacing: 0.3px; padding: 2px 6px; border-radius: 4px; margin-top: 2px; white-space: nowrap; }
     .heat-tile__sent--agree    { color: #2dd4a0; background: rgba(45,212,160,0.12); }
-    .heat-tile__sent--disagree { color: #f06b6b; background: rgba(240,107,107,0.1); }
+    .heat-tile__sent--disagree { color: #ff9292; background: rgba(240,107,107,0.1); }
     .sent-vader-bar { width: 100%; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 4px; overflow: hidden; }
     .sent-vader-fill { height: 100%; border-radius: 2px; transition: width 0.4s; }
     .section--sentiment .panel { border-top-color: #9d80f5 !important; }
     .section--sentiment .panel::before { background: linear-gradient(90deg, #9d80f5, #4f8ef7, #9d80f5) !important; }
     .section--sentiment .panel__title-icon { background: rgba(157,128,245,0.2) !important; border-color: rgba(157,128,245,0.35) !important; }
-    .sent-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 11px; color: #8993ab; margin-top: 8px; padding: 0 2px; }
+    .sent-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 11px; color: var(--text-muted); margin-top: 8px; padding: 0 2px; }
     .sent-legend span { display: flex; align-items: center; gap: 5px; }
     .sent-legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.1); }
     .sent-agree-note { font-size: 11px; color: #2dd4a0; background: rgba(45,212,160,0.08); border: 1px solid rgba(45,212,160,0.2); border-radius: 6px; padding: 5px 12px; margin-top: 10px; display: inline-block; }
@@ -249,7 +252,7 @@
 
     <section class="section" aria-label="Trade setup">
       <div class="panel">
-        <h2 class="panel__title">Illustrative Trade Setup</h2>
+        <h2 class="panel__title" id="tradeSetupHeading" tabindex="-1">Illustrative Trade Setup</h2>
         <p style="font-size:12px;color:var(--text-muted)">ATR-based reference levels, not orders or recommendations. Gaps, earnings and liquidity can invalidate them; actual fills can differ.</p>
         <p style="font-size:12px;color:var(--text-muted)">Earnings and volatility risk labels use illustrative thresholds; verify provider-reported dates independently.</p>
         <div id="tradeSetup">Select or analyze a ticker.</div>
@@ -360,7 +363,7 @@
         <span class="section-label__icon">🔥</span>
         <span class="section-label__text">Saved CSV predictions (historical)</span>
       </div>
-      <div style="font-size:11px;color:rgba(255,255,255,0.38);margin:-4px 0 10px;padding:6px 10px;background:rgba(255,255,255,0.04);border-radius:6px;border-left:3px solid rgba(245,200,66,0.45);">
+      <div style="font-size:11px;color:var(--text-muted);margin:-4px 0 10px;padding:6px 10px;background:rgba(255,255,255,0.04);border-radius:6px;border-left:3px solid rgba(245,200,66,0.45);">
         Historical batch export, not the live watchlist above. Metrics and the historical sentiment-model table also use saved exports and may be outdated. Each tile shows the model score for its indicated direction, not a price return.
       </div>
       <p id="exportStatus" style="font-size:12px;color:var(--text-muted)"></p>
@@ -629,7 +632,7 @@
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
   <script src="app.js?v=batch-history-1"></script>
-  <script src="trader.js?v=4"></script>
+  <script src="trader.js?v=5"></script>
   <script src="opportunities.js?v=4"></script>
 </body>
 </html>

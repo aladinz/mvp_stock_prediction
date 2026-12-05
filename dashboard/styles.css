@@ -25,8 +25,8 @@
 
   /* Text */
   --text-primary:   #eceff8;
-  --text-secondary: #8993ab;
-  --text-muted:     #4a526a;
+  --text-secondary: #b6c0d3;
+  --text-muted:     #aab5cb;
   --text-inverted:  #080b12;
 
   /* Accent palette */
@@ -35,11 +35,11 @@
   --accent-glow:      rgba(79,142,247,0.22);
   --accent-up:        #2dd4a0;
   --accent-up-glow:   rgba(45,212,160,0.18);
-  --accent-down:      #f06b6b;
+  --accent-down:      #ff9292;
   --accent-down-glow: rgba(240,107,107,0.18);
   --accent-warn:      #f5c842;
   --accent-warn-glow: rgba(245,200,66,0.15);
-  --accent-purple:    #9d80f5;
+  --accent-purple:    #bca9ff;
   --accent-purple-glow: rgba(157,128,245,0.18);
 
   /* Card top-accent gradients */

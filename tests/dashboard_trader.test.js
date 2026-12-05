@@ -85,3 +85,32 @@ test("best setups contain only the top three ranked candidates", () => {
   assert.match(app.el("bestSetups").innerHTML, /AAA.*BBB.*CCC/);
   assert.doesNotMatch(app.el("bestSetups").innerHTML, /DDD/);
 });
+
+test("selecting a setup card shows its levels and summary and focuses the setup", () => {
+  const app = dashboard();
+  const button = {
+    dataset: { bestTicker: "BBB" },
+    addEventListener(name, callback) { this[name] = callback; },
+  };
+  app.el("bestSetups").querySelectorAll = () => [button];
+  let focused = false;
+  app.el("tradeSetupHeading").focus = () => { focused = true; };
+  app.run("var renderCandidate = row => renderV3Candidate(row)");
+  const row = {
+    ticker: "BBB", as_of: "2026-12-04", horizon: 5, recorded_at: "2026-12-05T00:00:00Z",
+    factors: { trend_score: 80, relative_strength: "Outperformer", rs_spy: 0.02, atr_fraction: 0.03 },
+    metadata: { sector: "Technology" }, market: { regime: "BULL" },
+    trade_score: { score: 80, classification: "High Conviction", components: { trend: 80 } },
+    decision: {
+      outlooks: [], horizon_agreement: "Mixed outlook", agreement_count: 2, agreement_direction: "mixed",
+      setup: { horizon: 5, entry_low: 99, entry_high: 101, stop: 94, target_1: 106, target_2: 112, reward_risk_1: 1, reward_risk_2: 2 },
+      explanation: null,
+    },
+  };
+  app.run(`renderV3Opportunities(${JSON.stringify([row])}, {regime:"BULL"})`);
+  button.click();
+  assert.equal(app.run("activeCandidate.ticker"), "BBB");
+  assert.equal(focused, true);
+  assert.match(app.el("tradeSetup").innerHTML, /BBB.*Score: 80.0.*Trend: 80.*Outperformer.*BULL/);
+  assert.match(app.el("tradeSetup").innerHTML, /Entry: 99.00.*Stop: 94.00.*Target 1: 106.00.*Target 2: 112.00/);
+});

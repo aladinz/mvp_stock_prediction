@@ -72,7 +72,11 @@ function renderV3Opportunities(rows, market) {
   }).join("") : "No ranked setups available.";
   v3El("bestSetups").querySelectorAll("[data-best-ticker]").forEach(button => button.addEventListener("click", () => {
     const row = rows.find(item => item.ticker === button.dataset.bestTicker);
-    if (row) { activeCandidate = row; renderCandidate(row); }
+    if (row) {
+      activeCandidate = row;
+      renderCandidate(row);
+      v3El("tradeSetupHeading").focus();
+    }
   }));
   v3El("v3Heatmap").innerHTML = rows.map(row => {
     const classification = row.trade_score && row.trade_score.classification;
@@ -152,8 +156,14 @@ function renderV3Candidate(candidate) {
     `arrows compare up scores between horizons, not predicted prices.</p>`;
   const setup = decision.setup;
   const earnings = earningsInfo(candidate);
-  v3El("tradeSetup").innerHTML = (!setup ? "Unavailable: ATR-derived levels are not positive.<br>" :
-    `<strong>${v3Text(candidate.ticker)}</strong> · ${setup.horizon}-session reference horizon<br>` +
+  const score = candidate.trade_score;
+  v3El("tradeSetup").innerHTML =
+    `<strong>${v3Text(candidate.ticker)}</strong> · Price data: ${v3Text(candidate.as_of)}<br>` +
+    `Score: ${score ? `${v3Num(score.score, 1)} / 100 · ${v3Text(score.classification)}` : "Unranked"} · ` +
+    `Trend: ${v3Num(candidate.factors.trend_score, 0)} / 100 · ` +
+    `Relative strength: ${v3Text(candidate.factors.relative_strength)} · Regime: ${v3Text(candidate.market.regime)}<br>` +
+    (!setup ? "Unavailable: ATR-derived levels are not positive.<br>" :
+    `${setup.horizon}-session reference horizon<br>` +
     `Entry: ${v3Num(setup.entry_low)} – ${v3Num(setup.entry_high)} · Stop: ${v3Num(setup.stop)}<br>` +
     `Target 1: ${v3Num(setup.target_1)} · Target 2: ${v3Num(setup.target_2)}<br>` +
     `Reward/risk from midpoint: ${v3Num(setup.reward_risk_1, 1)}:1 / ${v3Num(setup.reward_risk_2, 1)}:1<br>` +
@@ -172,7 +182,6 @@ function renderV3Candidate(candidate) {
   }
   const sector = sectorForCandidate(candidate.metadata.sector);
   const sectorText = sector ? (sector.error || sector.leadership) : "Unavailable";
-  const score = candidate.trade_score;
   const componentLabels = { trend: "Trend", relative_strength: "Relative strength", model: "ML forecast", volume: "Volume", sentiment: "Sentiment" };
   const components = score ? Object.entries(score.components).sort((a, b) => b[1] - a[1]) : [];
   const balanced = components.length && components[0][1] === components[components.length - 1][1];
