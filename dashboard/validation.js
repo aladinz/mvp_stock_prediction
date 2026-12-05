@@ -56,7 +56,7 @@ async function loadValidationBreadth(candidate, key, retry = false) {
     breadthStatus.textContent = `IVV equity-holdings breadth: ${pct} (${result.covered}/${result.total} stocks; prices ${result.as_of}, holdings ${result.holdings_date}). ` +
       (result.usable ? "Estimate based on available stocks; not total US market breadth." : `${result.reason} Enter a verified value manually.`);
     if (result.usable && !breadthEdited) {
-      validationField("breadth_percent").value = String(result.percent);
+      validationField("breadth_percent").value = result.percent.toFixed(2);
       validationRequest++;
       validationResult.textContent = "Breadth updated. Review the trade for current results.";
     }
@@ -102,8 +102,9 @@ function updateTradeValidationCandidate(candidate) {
   earningsEdited = false;
   document.getElementById("validationCandidate").textContent =
     `${candidate.ticker} · market snapshot ${candidate.market.as_of}`;
-  const proxy = Object.values(sectorProxies).includes(candidate.ticker) || candidate.ticker === "SMH" ?
-    candidate.ticker : sectorProxies[candidate.metadata?.sector];
+  const proxy = candidate.metadata?.sector_proxy ||
+    (Object.values(sectorProxies).includes(candidate.ticker) || candidate.ticker === "SMH" ?
+      candidate.ticker : sectorProxies[candidate.metadata?.sector]);
   if (proxy) validationField("sector_proxy").value = proxy;
   const setup = candidate.decision?.setup;
   if (setup && [setup.entry_midpoint, setup.stop, setup.target_2].every(value => Number.isFinite(value) && value > 0)) {

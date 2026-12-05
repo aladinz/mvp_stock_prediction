@@ -23,6 +23,14 @@ from src.opportunities.scoring import market_regime, technical_factors, trade_sc
 logger = logging.getLogger(__name__)
 _market_lock = threading.Lock()
 _market_snapshot: dict | None = None
+SECTOR_PROXY_ALIASES = {
+    "technology": "XLK", "healthcare": "XLV", "financial services": "XLF",
+    "financials": "XLF", "industrials": "XLI", "energy": "XLE",
+    "consumer cyclical": "XLY", "consumer discretionary": "XLY",
+    "consumer defensive": "XLP", "consumer staples": "XLP", "utilities": "XLU",
+    "real estate": "XLRE", "communication services": "XLC", "basic materials": "XLB",
+    "materials": "XLB",
+}
 
 
 def refresh_market(raw_path: str) -> dict:
@@ -93,10 +101,18 @@ def ticker_metadata(ticker: str) -> dict:
         info = yf.Ticker(ticker).get_info()
     except (YFException, OSError, ValueError) as exc:
         logger.warning("Metadata unavailable for %s: %s", ticker, exc)
-        return {"sector": None, "exchange": None, "warning": "Sector and exchange metadata unavailable."}
+        return {"sector": None, "industry": None, "sector_proxy": None, "exchange": None,
+                "warning": "Sector, industry and exchange metadata unavailable."}
     if not isinstance(info, dict):
         raise ValueError("Yahoo Finance returned invalid ticker metadata.")
-    sector, exchange = info.get("sector"), info.get("exchange")
+    sector, industry, exchange = info.get("sector"), info.get("industry"), info.get("exchange")
+    proxy = None
+    if isinstance(industry, str) and "semiconductor" in industry.casefold():
+        proxy = "SMH"
+    elif ticker in SECTOR_PROXY_ALIASES.values() or ticker == "SMH":
+        proxy = ticker
+    elif isinstance(sector, str):
+        proxy = SECTOR_PROXY_ALIASES.get(sector.strip().casefold())
     earnings = info.get("earningsTimestampStart") or info.get("earningsTimestamp")
     try:
         earnings_date = datetime.fromtimestamp(earnings, timezone.utc).date().isoformat() if isinstance(earnings, (int, float)) else None
@@ -104,6 +120,8 @@ def ticker_metadata(ticker: str) -> dict:
         earnings_date = None
     return {
         "sector": sector if isinstance(sector, str) and sector else None,
+        "industry": industry if isinstance(industry, str) and industry else None,
+        "sector_proxy": proxy,
         "exchange": exchange if isinstance(exchange, str) and exchange else None,
         "earnings_date": earnings_date,
         "warning": None if sector and exchange else "Sector or exchange metadata unavailable.",

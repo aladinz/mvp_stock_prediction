@@ -40,3 +40,17 @@ def test_candidate_is_unranked_when_news_unavailable(monkeypatch, tmp_path):
     assert result["trade_score"] is None
     assert result["sentiment"]["error"] == "No recent headlines."
     assert read_history(path)[0]["score"] is None
+
+
+def test_ticker_metadata_selects_sector_and_semiconductor_proxies(monkeypatch):
+    records = {
+        "NVDA": {"sector": "Technology", "industry": "Semiconductors", "exchange": "NMS"},
+        "JPM": {"sector": "Financial Services", "industry": "Banks - Diversified", "exchange": "NYQ"},
+        "SMH": {"sector": None, "industry": None, "exchange": "PCX"},
+    }
+    monkeypatch.setattr(service.yf, "Ticker", lambda ticker: type("Ticker", (), {
+        "get_info": lambda self: records[ticker],
+    })())
+    assert service.ticker_metadata("NVDA")["sector_proxy"] == "SMH"
+    assert service.ticker_metadata("JPM")["sector_proxy"] == "XLF"
+    assert service.ticker_metadata("SMH")["sector_proxy"] == "SMH"
