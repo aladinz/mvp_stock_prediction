@@ -14,7 +14,7 @@ function dashboard(portfolio = null) {
     return elements.get(id);
   } };
   const context = vm.createContext({
-    document, activeCandidate: null, opportunityMarket: null,
+    document, activeCandidate: null, opportunityMarket: null, clearTradeValidation() {},
     esc: value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;"),
     opportunityJSON: async () => portfolio,
   });

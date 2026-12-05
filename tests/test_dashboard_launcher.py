@@ -115,6 +115,42 @@ def test_sentiment_api_is_same_origin_and_reports_errors(monkeypatch, tmp_path):
         thread.join(timeout=5)
 
 
+def test_validation_api_same_origin_and_no_implicit_journal_write(monkeypatch, tmp_path):
+    from src.opportunities import service
+
+    calls = []
+
+    def validate(ticker, snapshot, inputs, raw_path):
+        calls.append((ticker, snapshot, inputs))
+        return {"ticker": ticker, "recommendation": "LOG OPEN TRADE"}
+
+    monkeypatch.setattr(service, "validate_candidate_trade", validate)
+    handler = start_dashboard.functools.partial(start_dashboard.DashboardHandler, directory=str(tmp_path))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    body = json.dumps({"ticker": "TEST", "market_snapshot": "snapshot", "inputs": {"account_equity": 1000}}).encode()
+    try:
+        def request(origin):
+            return Request(url + "/api/trade-validation", body, {
+                "Content-Type": "application/json", "Origin": origin,
+            })
+
+        with pytest.raises(HTTPError) as error:
+            urlopen(request("http://example.com"), timeout=5)
+        assert error.value.code == 403
+        assert calls == []
+        with urlopen(request(url), timeout=5) as response:
+            assert json.load(response)["recommendation"] == "LOG OPEN TRADE"
+        assert calls == [("TEST", "snapshot", {"account_equity": 1000})]
+        assert list(tmp_path.iterdir()) == []
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_forecast_saves_history_and_history_api_filters(monkeypatch, tmp_path):
     row = {
         "trading_days": 5, "model": "LogisticRegression", "holdout_training_samples": 100,

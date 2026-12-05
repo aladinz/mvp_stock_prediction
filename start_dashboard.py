@@ -121,7 +121,7 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/forecast", "/api/sentiment", "/api/opportunity", "/api/opportunity-action", "/api/portfolio"):
+        if self.path not in ("/api/forecast", "/api/sentiment", "/api/opportunity", "/api/opportunity-action", "/api/portfolio", "/api/trade-validation"):
             self.send_error(404)
             return
         expected_host = f"127.0.0.1:{self.server.server_port}"
@@ -146,7 +146,7 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
             if not isinstance(request, dict):
                 raise ValueError("A JSON object is required.")
             ticker = request.get("ticker")
-            if self.path in ("/api/forecast", "/api/sentiment", "/api/opportunity") and not isinstance(ticker, str):
+            if self.path in ("/api/forecast", "/api/sentiment", "/api/opportunity", "/api/trade-validation") and not isinstance(ticker, str):
                 raise ValueError("A ticker is required.")
         except (ValueError, UnicodeDecodeError) as exc:
             self._json(400, {"error": str(exc)})
@@ -181,7 +181,7 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
             self._json(429, {"error": "Another request is running; please try again."})
             return
         try:
-            if self.path in ("/api/forecast", "/api/opportunity"):
+            if self.path in ("/api/forecast", "/api/opportunity", "/api/trade-validation"):
                 from src.evaluation.interactive_history import save_evaluation
                 from src.models.interactive import forecast_ticker
                 from src.pipeline.runner import load_config
@@ -189,7 +189,16 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
                 config = load_config(str(ROOT / "config" / "settings.yaml"))
                 config["data"]["raw_path"] = str(ROOT / config["data"]["raw_path"])
                 config["model"]["model_path"] = str(ROOT / config["model"]["model_path"])
-                if self.path == "/api/opportunity":
+                if self.path == "/api/trade-validation":
+                    from src.opportunities.service import validate_candidate_trade
+
+                    snapshot_id = request.get("market_snapshot")
+                    if not isinstance(snapshot_id, str):
+                        raise ValueError("A valid market snapshot is required.")
+                    self._json(200, validate_candidate_trade(
+                        ticker, snapshot_id, request.get("inputs"), config["data"]["raw_path"],
+                    ))
+                elif self.path == "/api/opportunity":
                     from src.opportunities.service import calculate_candidate
 
                     horizon = request.get("horizon")

@@ -33,6 +33,7 @@ function reviewAction(score) {
 
 function clearV3Candidate(message) {
   activeCandidate = null;
+  clearTradeValidation();
   for (const id of ["candidateDetails", "predictionOutlook", "tradeSetup", "scoreExplanation", "decisionSummary", "coachInsight"]) {
     v3El(id).textContent = message;
   }

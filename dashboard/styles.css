@@ -519,6 +519,16 @@ body {
 .holding-form input::placeholder { color: var(--text-muted); }
 .holding-form input:focus, .holding-form select:focus { outline: 2px solid #8ebaff; outline-offset: 1px; }
 .holding-form .btn { min-height: 40px; justify-content: center; }
+.validation-candidate { margin-top: 16px; color: var(--text-primary); font-weight: 700; }
+.validation-results { display: grid; gap: 10px; }
+.validation-filter { display: grid; grid-template-columns: minmax(160px, 1fr) auto; gap: 5px 16px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); }
+.validation-filter strong { color: var(--text-primary); }
+.validation-filter span { color: var(--text-secondary); font-size: 12px; }
+.validation-filter__reason { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.validation-filter__status { font-weight: 700; text-align: right; }
+.validation-filter__status--pass { color: #a4e7c2 !important; }
+.validation-filter__status--warn { color: #f7d68a !important; }
+.validation-filter__status--fail, .validation-filter__status--unavailable { color: #ffb4b4 !important; }
 #holdingsBody { font-variant-numeric: tabular-nums; }
 #portfolioSummary:not(:empty) { margin-bottom: 16px; }
 @media (max-width: 480px) {

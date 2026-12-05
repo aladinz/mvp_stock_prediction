@@ -105,6 +105,7 @@ function renderCandidate(row) {
     `<div class="insight-note">Trend contributors: ${v3Text(contributors)}</div>` +
     (row.metadata.warning ? `<div class="insight-note">Metadata: ${v3Text(row.metadata.warning)}</div>` : "");
   renderV3Candidate(row);
+  updateTradeValidationCandidate(row);
 }
 
 async function loadOpportunityHistory() {

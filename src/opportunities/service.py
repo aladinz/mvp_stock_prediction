@@ -61,6 +61,23 @@ def refresh_market_intelligence(raw_path: str, snapshot_id: str) -> dict:
     return market_intelligence(market, prices)
 
 
+def validate_candidate_trade(ticker: str, snapshot_id: str, inputs: dict, raw_path: str) -> dict:
+    """Fetch only public symbols; account and trade inputs remain local and unpersisted."""
+    from src.opportunities.validation import SECTOR_PROXIES, validate_trade
+
+    ticker = normalize_yahoo_ticker(ticker)
+    market = _market_for_id(snapshot_id)
+    validate_trade(ticker, market, {}, inputs)
+    today = date.today()
+    fetcher = DataFetcher(raw_path)
+    start = (today - timedelta(days=550)).isoformat()
+    end = (today + timedelta(days=1)).isoformat()
+    symbols = {ticker, "SPY", "QQQ", *SECTOR_PROXIES}
+    prices = {symbol: fetcher.fetch_ticker(symbol, start, end) for symbol in sorted(symbols)}
+    _market_for_id(snapshot_id)
+    return validate_trade(ticker, market, prices, inputs)
+
+
 def ticker_metadata(ticker: str) -> dict:
     """Fetch sector and exchange without inventing unknown values."""
     try:

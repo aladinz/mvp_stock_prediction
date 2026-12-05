@@ -223,6 +223,55 @@ unavailable, stale, or revised; independently verify them. Prices can gap,
 stops may not fill at their displayed level, and the setup is not backtested,
 personalized, or a recommendation.
 
+### Institutional-style trade validation
+
+Select a ticker and use **Institutional-Style Trade Validation** to review a
+proposed long or short trade. Enter the entry, stop, target, shares, account
+equity, chosen proxy, pattern, VIX threshold and independently verified
+breadth, earnings and catalyst information. A realized exit is optional.
+Earnings days are calendar days from the time of review; unknown earnings are
+not the same as verified absence of upcoming earnings. A stop-structure
+confirmation is also required. Changing a field invalidates the displayed
+result; selecting another ticker clears the form.
+
+The checklist is separate from the existing opportunity score and uses:
+
+| Filter (maximum points) | PASS / WARN / FAIL rules |
+|---|---|
+| Market (20) | SPY and QQQ above 50 SMA, VIX below your threshold and breadth above 50%: 4 checks = 20; 2–3 = 10; 0–1 = 0. |
+| Relative strength (15) | Stock minus SPY 21/63/126-session returns; two exceed 1%/2%/3% = 15; two below −2%/−4%/−5% = 0; otherwise 10. |
+| Sector (15) | 21-session proxy return rank 1–3 and above 50 SMA = 15; rank 4–8 = 10; rank 9–12 or below SMA = 4. Below-SMA failure takes precedence. Ties share rank. |
+| Trend (15) | Price vs EMA20, SMA50 and SMA200 and both SMA slopes, inverted for shorts: 4–5 checks with price beyond both SMAs = 15; 3 or more without that price gate = 9; otherwise 2. Slopes compare with the prior session. |
+| Volume (10) | RVOL ≥1.2 and accumulation ≥ distribution = 10; RVOL ≥0.85 and accumulation ≥75% of distribution = 5, unless RVOL <0.85 or distribution exceeds accumulation, which fails for 0. RVOL uses the preceding 20-session average; accumulation/distribution counts higher/lower closes on higher volume in the latest 20 sessions. |
+| Pattern (15) | Trader-selected High Tight Flag/Cup and Handle = 15; Bull Flag/Ascending Triangle = 14; Flat Base/Pullback to Support = 13; Breakout/Trend Continuation = 11; Consolidation = 8; unconfirmed/messy = 6. |
+| Catalyst (10) | Confirmed catalysts and earnings beyond 14 days or verified no upcoming earnings = 10; 8–14 days = 5; unverified catalysts or 0–7 days = 0. Earnings within seven days are a hard blocker. |
+| Stop (10) | Correct-side stop with risk/share 1–2.5 ATR14 and confirmed structure = 10; 0.75–3 ATR = 6; otherwise 0. An invalid-side or equal stop is a hard blocker. |
+| Reward/risk (15) | Proposed target ≥2R = 15, ≥1.5R = 8, otherwise 0. If an exit is supplied, signed realized R ≥2 = 15, ≥1 = 10, ≥0 = 6, negative = 0; the proposed target remains required and must be on the profitable side. |
+| Position sizing (10) | Stop-distance account risk ≤2% and position cost ≤25% of equity = 10; ≤3% and ≤40% = 5; otherwise 0. This does not model margin, slippage, commissions or gaps. |
+
+Sector ranking requires all 12 same-date proxies: XLK, XLV, XLF, XLI, XLE,
+XLY, XLP, XLU, XLRE, XLC, XLB and SMH. SMH is an overlapping semiconductor
+industry proxy, **not** a twelfth GICS sector. The user selects the relevant
+proxy. Prices must match the selected market snapshot; the latest daily bar
+may be incomplete. Missing, stale or mismatched price histories are reported
+instead of substituted.
+
+Complete results show raw points out of 135, a rounded normalized 0–100
+score and grade (A+ ≥95, A ≥90, B ≥80, C ≥70, D ≥60, else F); market failure
+caps an A/A+ at B. Technical confluence combines market, sector, relative
+strength, trend, volume, setup, stop and reward/risk (the latter scaled to
+10 points) out of 110, rounded to 0–100, then subtracts 20 for market FAIL
+or 8 for WARN. It is a heuristic, **not a calibrated success probability**.
+Input completeness is separate; incomplete checklists remain ungraded.
+
+The review labels are rule-based: reject for score below 65, a hard blocker,
+market or catalyst FAIL, or proposed R:R below 1.5; log-open review requires
+score ≥80, market and catalyst PASS, R:R ≥2 and no blocker; other complete
+non-rejected cases are pending. These labels do **not** place orders or modify
+the trade journal. This is not certified institutional advice. Account equity,
+shares and trade inputs are processed locally in memory and not saved or sent
+to Yahoo; Yahoo receives only public market symbols.
+
 Market Health is a transparent proxy, not a breadth measure: 25 points each
 for SPY, QQQ and IWM above their 50-session EMA and VIX below 20. If any
 required index is unavailable or has a different date, the score is
