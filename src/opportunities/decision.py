@@ -2,6 +2,20 @@
 
 import math
 
+import pandas as pd
+
+
+def suggest_chart_pattern(prices: pd.DataFrame) -> dict:
+    """Offer narrowly defined chart hints; a trader must confirm the pattern."""
+    recent = prices.iloc[-21:]
+    last = float(recent["close"].iloc[-1])
+    if last > float(recent["high"].iloc[:-1].max()):
+        return {"pattern": "Breakout", "reason": "Latest close exceeds the prior 20-session high."}
+    spread = float(recent["high"].iloc[-20:].max() - recent["low"].iloc[-20:].min()) / last
+    if spread <= 0.10:
+        return {"pattern": "Consolidation", "reason": f"20-session high-low range is {spread * 100:.1f}% of the close."}
+    return {"pattern": None, "reason": "No supported heuristic pattern detected."}
+
 
 def atr_setup(close: float, atr: float, horizon: int) -> dict | None:
     """Illustrative long-side ATR levels around the entry midpoint."""

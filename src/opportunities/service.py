@@ -15,7 +15,7 @@ from shared.validation import normalize_yahoo_ticker
 from src.evaluation.interactive_history import save_evaluation
 from src.ingestion.fetcher import DataFetcher
 from src.models.interactive import forecast_history
-from src.opportunities.decision import coach_insight, decision_context
+from src.opportunities.decision import coach_insight, decision_context, suggest_chart_pattern
 from src.opportunities.history import read_history, save_snapshot, settle_pending
 from src.opportunities.market import SECTOR_ETFS, market_intelligence
 from src.opportunities.scoring import market_regime, technical_factors, trade_score
@@ -59,6 +59,15 @@ def refresh_market_intelligence(raw_path: str, snapshot_id: str) -> dict:
     symbols = {"QQQ", "IWM", *(symbol for group in SECTOR_ETFS.values() for symbol in group)}
     prices = {symbol: fetcher.fetch_ticker(symbol, start, end) for symbol in sorted(symbols)}
     return market_intelligence(market, prices)
+
+
+def refresh_validation_breadth(snapshot_id: str) -> dict:
+    from src.opportunities.breadth import load_breadth
+
+    market = _market_for_id(snapshot_id)
+    result = load_breadth(market)
+    _market_for_id(snapshot_id)
+    return result
 
 
 def validate_candidate_trade(ticker: str, snapshot_id: str, inputs: dict, raw_path: str) -> dict:
@@ -135,6 +144,7 @@ def calculate_candidate(
         "trade_score": score,
     }
     candidate["decision"] = decision_context(candidate)
+    candidate["decision"]["pattern_hint"] = suggest_chart_pattern(prices)
     try:
         settle_pending(history_path, ticker, prices)
         candidate["coach"] = coach_insight(candidate, read_history(history_path))

@@ -34,7 +34,7 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
-        if parsed.path in ("/api/market-regime", "/api/market-health", "/api/opportunity-history", "/api/opportunity-export", "/api/portfolio"):
+        if parsed.path in ("/api/market-regime", "/api/market-health", "/api/opportunity-history", "/api/opportunity-export", "/api/portfolio", "/api/validation-breadth"):
             expected_host = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != expected_host:
                 self._json(403, {"error": "Requests must come from this dashboard."})
@@ -51,6 +51,11 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
                     else:
                         snapshot = parse_qs(parsed.query).get("market_snapshot", [""])[0]
                         self._json(200, refresh_market_intelligence(raw_path, snapshot))
+                elif parsed.path == "/api/validation-breadth":
+                    from src.opportunities.service import refresh_validation_breadth
+
+                    snapshot = parse_qs(parsed.query).get("market_snapshot", [""])[0]
+                    self._json(200, refresh_validation_breadth(snapshot))
                 elif parsed.path == "/api/portfolio":
                     from src.opportunities.portfolio import portfolio_context, read_portfolio
                     from src.pipeline.runner import load_config
@@ -79,6 +84,9 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
                         self.wfile.write(body)
             except ValueError as exc:
                 self._json(400, {"error": str(exc)})
+            except RuntimeError as exc:
+                logger.warning("Market or opportunity data unavailable: %s", exc)
+                self._json(503, {"error": str(exc)})
             except Exception:
                 logger.exception("Could not load market or opportunity history")
                 self._json(500, {"error": "Market or opportunity history unavailable; see the dashboard server log."})

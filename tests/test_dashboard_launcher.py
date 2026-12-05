@@ -151,6 +151,35 @@ def test_validation_api_same_origin_and_no_implicit_journal_write(monkeypatch, t
         thread.join(timeout=5)
 
 
+def test_validation_breadth_api_checks_host_and_snapshot(monkeypatch, tmp_path):
+    from src.opportunities import service
+
+    calls = []
+
+    def breadth(snapshot):
+        calls.append(snapshot)
+        return {"percent": 64.5, "snapshot_id": snapshot}
+
+    monkeypatch.setattr(service, "refresh_validation_breadth", breadth)
+    handler = start_dashboard.functools.partial(start_dashboard.DashboardHandler, directory=str(tmp_path))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with pytest.raises(HTTPError) as error:
+            urlopen(Request(url + "/api/validation-breadth?market_snapshot=abc", headers={"Host": "example.com"}), timeout=5)
+        assert error.value.code == 403
+        assert not calls
+        with urlopen(url + "/api/validation-breadth?market_snapshot=abc", timeout=5) as response:
+            assert json.load(response)["percent"] == 64.5
+        assert calls == ["abc"]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_forecast_saves_history_and_history_api_filters(monkeypatch, tmp_path):
     row = {
         "trading_days": 5, "model": "LogisticRegression", "holdout_training_samples": 100,

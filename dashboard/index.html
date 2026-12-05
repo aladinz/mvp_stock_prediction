@@ -269,8 +269,11 @@
         <div class="analysis-heading"><div><span class="analysis-kicker">10-filter risk review</span>
           <h2 class="panel__title">Institutional-Style Trade Validation</h2></div><span class="analysis-tag">Rule-based · local inputs</span></div>
         <p class="analysis-description">Review a proposed trade for the selected ticker. Confirm inputs independently; incomplete checklists remain ungraded. This does not execute or log a trade.</p>
-        <p class="analysis-description">Yahoo receives ticker and proxy symbols only. Account values and trade inputs are sent only to this local dashboard and are not saved.</p>
+        <p class="analysis-description">Suggested levels are illustrative ATR calculations, not AI-generated advice. Confirm prices, pattern, earnings and catalysts independently. Yahoo receives public symbols only; account values and trade inputs stay local and are not saved.</p>
         <p id="validationCandidate" class="validation-candidate">Select or analyze a ticker first.</p>
+        <p id="validationSuggestions" class="analysis-description">Select a ticker for available suggestions.</p>
+        <p id="validationBreadth" class="analysis-description" role="status">S&amp;P 500 proxy breadth will load after a ticker is selected.</p>
+        <button id="refreshValidationBreadth" class="btn btn--ghost" type="button" disabled>Retry breadth</button>
         <form id="validationForm" class="holding-form">
           <label>Direction <select name="side"><option value="">Select</option><option value="LONG">Long</option><option value="SHORT">Short</option></select></label>
           <label>Sector / industry proxy <select name="sector_proxy"><option value="">Select</option><option value="XLK">Technology (XLK)</option><option value="XLV">Healthcare (XLV)</option><option value="XLF">Financials (XLF)</option><option value="XLI">Industrials (XLI)</option><option value="XLE">Energy (XLE)</option><option value="XLY">Consumer discretionary (XLY)</option><option value="XLP">Consumer staples (XLP)</option><option value="XLU">Utilities (XLU)</option><option value="XLRE">Real estate (XLRE)</option><option value="XLC">Communication services (XLC)</option><option value="XLB">Materials (XLB)</option><option value="SMH">Semiconductors industry (SMH)</option></select></label>
@@ -280,9 +283,9 @@
           <label>Realized exit (optional) <input name="exit" type="number" min="0" step="any"></label>
           <label>Shares <input name="shares" type="number" min="0" step="any"></label>
           <label>Account equity <input name="account_equity" type="number" min="0" step="any"></label>
-          <label>Market breadth % above 50 SMA <input name="breadth_percent" type="number" min="0" max="100" step="any" placeholder="Independently verified"></label>
-          <label>VIX threshold <input name="vix_threshold" type="number" min="0" step="any" placeholder="Your threshold"></label>
-          <label>Chart pattern <select name="pattern"><option value="">Select</option><option>High Tight Flag</option><option>Cup and Handle</option><option>Bull Flag</option><option>Ascending Triangle</option><option>Flat Base</option><option>Pullback to Support</option><option>Breakout</option><option>Trend Continuation</option><option>Consolidation</option><option>Unconfirmed or messy base</option></select></label>
+          <label>S&amp;P 500 proxy breadth % above 50 SMA <input name="breadth_percent" type="number" min="0" max="100" step="any" placeholder="Auto, or enter verified value"></label>
+          <label>VIX threshold (editable) <input name="vix_threshold" type="number" min="0" step="any" value="22"></label>
+          <label>Chart pattern (confirm) <select name="pattern"><option value="">Select after review</option><option>High Tight Flag</option><option>Cup and Handle</option><option>Bull Flag</option><option>Ascending Triangle</option><option>Flat Base</option><option>Pullback to Support</option><option>Breakout</option><option>Trend Continuation</option><option>Consolidation</option><option>Unconfirmed or messy base</option></select></label>
           <label>Stop structure confirmed? <select name="structure_confirmed"><option value="">Select</option><option value="true">Yes</option><option value="false">No</option></select></label>
           <label>Catalysts verified? <select name="catalyst_confirmed"><option value="">Select</option><option value="true">Yes</option><option value="false">No</option></select></label>
           <label>Earnings information <select name="earnings_state"><option value="">Unknown</option><option value="days">Days until earnings</option><option value="none">Verified no upcoming earnings</option></select></label>
@@ -671,7 +674,7 @@
 
   <script src="app.js?v=batch-history-1"></script>
   <script src="trader.js?v=7"></script>
-  <script src="validation.js?v=1"></script>
+  <script src="validation.js?v=2"></script>
   <script src="opportunities.js?v=6"></script>
 </body>
 </html>

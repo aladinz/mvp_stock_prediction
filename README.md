@@ -226,13 +226,40 @@ personalized, or a recommendation.
 ### Institutional-style trade validation
 
 Select a ticker and use **Institutional-Style Trade Validation** to review a
-proposed long or short trade. Enter the entry, stop, target, shares, account
-equity, chosen proxy, pattern, VIX threshold and independently verified
-breadth, earnings and catalyst information. A realized exit is optional.
-Earnings days are calendar days from the time of review; unknown earnings are
-not the same as verified absence of upcoming earnings. A stop-structure
-confirmation is also required. Changing a field invalidates the displayed
-result; selecting another ticker clears the form.
+proposed long or short trade. The form preselects a sector proxy from Yahoo
+metadata when possible and fills the existing illustrative long-side ATR
+entry midpoint, stop and second target. These are deterministic reference
+levels, not AI-generated recommendations. They are cleared when switching to
+short if unchanged; enter short levels yourself. Review and adjust all levels
+and proxy choices. Broad-market ETFs and unknown sectors may have no automatic
+proxy.
+
+The Yahoo VIX reading is displayed against an editable threshold, initially
+22. The threshold is a user risk setting, not a value retrieved from Yahoo.
+The app suggests a breakout when the latest close exceeds the prior 20-session
+high, or consolidation when the last 20-session high-low range is at most
+10% of the close. These simple, unvalidated hints are not pattern
+verification; choose a pattern after reviewing the chart. Other patterns are
+not detected automatically.
+
+Yahoo's reported future earnings date, if available, fills the calendar-day
+count from today. Provider dates can be wrong or revised: verify them
+independently. Missing or past dates remain unknown, not "no upcoming
+earnings". Confirm catalysts and stop structure, and enter shares and account
+equity yourself. A realized exit is optional. Changing a field invalidates the
+displayed result; selecting another ticker clears the form.
+
+The app automatically estimates breadth using the current dated equity
+holdings of the iShares Core S&P 500 ETF (IVV) as an S&P 500 proxy and Yahoo
+daily closes. It compares each available stock's close with its 50-session SMA,
+aligned with SPY and the selected market snapshot. IVV holdings are a proxy,
+not an official index constituent feed or total-US-market breadth; holdings
+and price dates and the number of stocks covered are displayed. At least 95%
+coverage is required, and missing stocks must not be able to change the
+above-50% result. Otherwise no value is filled: retry or enter a separately
+verified value manually. Downloading hundreds of symbols can be slow or
+rate-limited. IVV holdings more than seven calendar days older than the market
+snapshot, or newer than it, are rejected.
 
 The checklist is separate from the existing opportunity score and uses:
 
@@ -268,9 +295,9 @@ The review labels are rule-based: reject for score below 65, a hard blocker,
 market or catalyst FAIL, or proposed R:R below 1.5; log-open review requires
 score ≥80, market and catalyst PASS, R:R ≥2 and no blocker; other complete
 non-rejected cases are pending. These labels do **not** place orders or modify
-the trade journal. This is not certified institutional advice. Account equity,
-shares and trade inputs are processed locally in memory and not saved or sent
-to Yahoo; Yahoo receives only public market symbols.
+the trade journal. This is not certified institutional advice. Account equity, shares and trade inputs are processed locally in memory and
+not saved or sent to external data providers; Yahoo receives only public market
+symbols and iShares supplies the public holdings list.
 
 Market Health is a transparent proxy, not a breadth measure: 25 points each
 for SPY, QQQ and IWM above their 50-session EMA and VIX below 20. If any
