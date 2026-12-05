@@ -85,7 +85,7 @@
     .heat-tile--weak { background: rgba(245,200,66,0.1); border-color: rgba(245,200,66,0.22); }
     .heat-tile--unknown { background: rgba(137,147,171,0.12); border-color: rgba(137,147,171,0.25); }
     .desk-cards { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
-    .desk-card { flex:1 1 150px; padding:12px; border:1px solid rgba(79,142,247,.25); border-radius:8px; background:rgba(5,8,18,.35); }
+    .desk-card { flex:1 1 150px; padding:12px; border:1px solid rgba(79,142,247,.25); border-radius:8px; background:rgba(5,8,18,.35); color:var(--text-primary); }
     .desk-card strong { display:block; margin-bottom:5px; }
     .desk-good { color:#5fe8bc; } .desk-caution { color:#f5c842; } .desk-risk { color:#ff8585; }
     .heat-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
@@ -169,7 +169,7 @@
     <section class="section" aria-label="Best setups tonight">
       <div class="panel">
         <h2 class="panel__title">Best Setups Tonight</h2>
-        <p style="font-size:12px;color:var(--text-muted)">Up to three highest-ranked watchlist candidates, not trade recommendations. Select one to inspect it.</p>
+        <p style="font-size:12px;color:var(--text-secondary)">Up to three highest-ranked watchlist candidates, not trade recommendations. Select one to inspect it.</p>
         <div id="bestSetups" class="desk-cards" role="status">Waiting for ranked candidates…</div>
       </div>
     </section>
