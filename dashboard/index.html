@@ -281,9 +281,9 @@
           <div class="holding-form validation-grid">
           <label>Direction <select name="side"><option value="">Select</option><option value="LONG">Long</option><option value="SHORT">Short</option></select></label>
           <label>Sector / industry proxy <select name="sector_proxy"><option value="">Select</option><option value="XLK">Technology (XLK)</option><option value="XLV">Healthcare (XLV)</option><option value="XLF">Financials (XLF)</option><option value="XLI">Industrials (XLI)</option><option value="XLE">Energy (XLE)</option><option value="XLY">Consumer discretionary (XLY)</option><option value="XLP">Consumer staples (XLP)</option><option value="XLU">Utilities (XLU)</option><option value="XLRE">Real estate (XLRE)</option><option value="XLC">Communication services (XLC)</option><option value="XLB">Materials (XLB)</option><option value="SMH">Semiconductors industry (SMH)</option></select></label>
-          <label>Entry price <input name="entry" type="number" min="0" step="any"></label>
-          <label>Stop price <input name="stop" type="number" min="0" step="any"></label>
-          <label>Target price <input name="target" type="number" min="0" step="any"></label>
+          <label>Entry price <input name="entry" type="number" min="0" step="0.01"></label>
+          <label>Stop price <input name="stop" type="number" min="0" step="0.01"></label>
+          <label>Target price <input name="target" type="number" min="0" step="0.01"></label>
           <label>Realized exit (optional) <input name="exit" type="number" min="0" step="any"></label>
           <label>Shares <input name="shares" type="number" min="0" step="any"></label>
           <label>Account equity <input name="account_equity" type="number" min="0" step="any"></label>
@@ -687,7 +687,7 @@
 
   <script src="app.js?v=batch-history-1"></script>
   <script src="trader.js?v=7"></script>
-  <script src="validation.js?v=3"></script>
+  <script src="validation.js?v=4"></script>
   <script src="opportunities.js?v=6"></script>
 </body>
 </html>

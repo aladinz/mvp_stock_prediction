@@ -22,7 +22,7 @@ test("validation submits locally, renders checklist, and invalidates results on 
   let request;
   const candidate = { ticker: "TEST", market: { snapshot_id: "abc", as_of: "2026-01-01", vix: 18 },
     metadata: { sector: "Technology", earnings_date: "2099-01-01" },
-    decision: { setup: { entry_midpoint: 100, stop: 95, target_2: 110 },
+    decision: { setup: { entry_midpoint: 100.126, stop: 95.014, target_2: 110.235 },
       pattern_hint: { pattern: "Breakout", reason: "Prior high exceeded." } } };
   const context = vm.createContext({
     document, activeCandidate: candidate,
@@ -46,9 +46,9 @@ test("validation submits locally, renders checklist, and invalidates results on 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(document.getElementById("validateTradeButton").disabled, false);
   assert.equal(fields.get("sector_proxy").value, "XLK");
-  assert.equal(fields.get("entry").value, "100");
-  assert.equal(fields.get("stop").value, "95");
-  assert.equal(fields.get("target").value, "110");
+  assert.equal(fields.get("entry").value, "100.13");
+  assert.equal(fields.get("stop").value, "95.01");
+  assert.equal(fields.get("target").value, "110.24");
   assert.equal(fields.get("breadth_percent").value, "64.125");
   assert.equal(fields.get("earnings_state").value, "days");
   assert.ok(Number(fields.get("earnings_days").value) > 0);
@@ -58,7 +58,7 @@ test("validation submits locally, renders checklist, and invalidates results on 
   const form = document.getElementById("validationForm");
   await form.handlers.submit({ preventDefault() {} });
   assert.equal(request.url, "./api/trade-validation");
-  assert.equal(request.payload.inputs.entry, 100);
+  assert.equal(request.payload.inputs.entry, 100.13);
   assert.equal(request.payload.inputs.account_equity, 1000);
   assert.match(document.getElementById("validationResult").innerHTML, /NO DECISION/);
   assert.match(document.getElementById("validationResult").innerHTML, /Institutional Trade Verdict/);

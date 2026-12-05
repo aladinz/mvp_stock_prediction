@@ -16,6 +16,7 @@ const breadthButton = document.getElementById("refreshValidationBreadth");
 const earningsReported = document.getElementById("validationEarningsReported");
 const earningsManual = document.getElementById("validationEarningsManual");
 const validationField = name => validationForm.elements.namedItem(name);
+const roundPrice = value => Number((Math.round((value + Number.EPSILON) * 100) / 100).toFixed(2));
 const sectorProxies = {
   "Technology": "XLK", "Healthcare": "XLV", "Financial Services": "XLF",
   "Financials": "XLF", "Industrials": "XLI", "Energy": "XLE",
@@ -107,7 +108,11 @@ function updateTradeValidationCandidate(candidate) {
   const setup = candidate.decision?.setup;
   if (setup && [setup.entry_midpoint, setup.stop, setup.target_2].every(value => Number.isFinite(value) && value > 0)) {
     validationField("side").value = "LONG";
-    suggestedLevels = { entry: setup.entry_midpoint, stop: setup.stop, target: setup.target_2 };
+    suggestedLevels = {
+      entry: roundPrice(setup.entry_midpoint),
+      stop: roundPrice(setup.stop),
+      target: roundPrice(setup.target_2),
+    };
     for (const [field, value] of Object.entries(suggestedLevels)) validationField(field).value = String(value);
   }
   const date = candidate.metadata?.earnings_date;
