@@ -2,7 +2,6 @@
  * Stock Prediction Engine – Dashboard JavaScript
  * ================================================
  * Loads CSV data from ./data/ via fetch(), parses it, and renders:
- *   - Summary metric cards
  *   - Equity curve line chart (Canvas 2D)
  *   - Predictions table with sort / filter / search
  *   - Model performance metrics grid
@@ -260,7 +259,6 @@ async function updateWatchlist() {
       const data = await response.json();
       watchlistTickers = data.tickers;
       renderHeatmap();
-      renderSummaryCards();
       renderSentimentTable();
       updateSentimentWatchlist(watchlistTickers);
       const failed = [];
@@ -294,7 +292,6 @@ async function updateWatchlist() {
       document.getElementById("sentimentStatus").textContent = `Watchlist unavailable: ${error.message}.`;
     }
     renderHeatmap();
-    renderSummaryCards();
     renderSentimentHeatmap();
     renderSentimentTable();
   })();
@@ -422,7 +419,6 @@ async function loadAll() {
    ============================================================================ */
 
 function renderAll() {
-  renderSummaryCards();
   renderHeatmap();
   renderSentimentHeatmap();
   renderEquityChart();
@@ -433,117 +429,6 @@ function renderAll() {
   renderBacktestStats();
   renderGauge();
   renderMetricsTable();
-}
-
-/* ============================================================================
-   SUMMARY CARDS
-   Five headline KPIs derived from the latest records in each dataset.
-   ============================================================================ */
-
-function renderSummaryCards() {
-  const container = document.getElementById("summaryCards");
-  const pred  = state.predictions;
-  const met   = state.metrics.length  ? state.metrics[state.metrics.length - 1]  : null;
-  const back  = state.backtest.length ? state.backtest[state.backtest.length - 1] : null;
-
-  // KPI 1 – Tickers covered
-  const nTickers = pred.length;
-  const nUp      = pred.filter(r => r.direction === "up").length;
-  const pctUp    = nTickers ? Math.round((nUp / nTickers) * 100) : 0;
-
-  // KPI 2 – Model accuracy
-  const accuracy = met ? pct(met.accuracy) : "–";
-  const accClass = met ? qualityClass(toNum(met.accuracy), 0.55, 0.5) : "";
-
-  // KPI 3 – AUC-ROC
-  const auc = met ? toNum(met.auc_roc).toFixed(3) : "–";
-
-  // KPI 4 – Sharpe ratio
-  const sharpe = back ? toNum(back.sharpe_ratio).toFixed(2) : "–";
-
-  // KPI 5 – Max drawdown
-  const mdd = back ? pct(back.max_drawdown, true) : "–";
-
-  // KPI 5 – Sentiment bullish ratio
-  const sentRows = (watchlistTickers || [])
-    .map(ticker => state.sentimentByTicker[ticker.toUpperCase()])
-    .filter(Boolean);
-  const sentBull = sentRows.filter(r => (r.signal || "").toLowerCase().includes("buy")).length;
-  const sentPct  = sentRows.length ? Math.round((sentBull / sentRows.length) * 100) : null;
-  const sentCard = {
-    label: "Historical Sentiment Model",
-    value: sentPct !== null ? sentPct + "%" : "–",
-    sub:   sentRows.length
-      ? `${sentBull}/${sentRows.length} saved watchlist signals were buy`
-      : "No saved sentiment-model data",
-    cls:   sentPct !== null && sentPct >= 50 ? "card--accent-up" : sentPct !== null ? "card--accent-down" : "",
-    stripe: sentPct !== null && sentPct >= 50 ? "card--stripe-green" : sentPct !== null ? "card--stripe-red" : "card--stripe-yellow",
-    icon:  "🗞️",
-  };
-
-  const cards = [
-    {
-      label: "Saved Batch Tickers",
-      value: nTickers || "–",
-      sub:   nTickers ? `${pctUp}% up in saved export` : "No prediction data",
-      cls:   nTickers && pctUp >= 50 ? "card--accent-up" : "",
-      stripe: "card--stripe-blue",
-      icon:  "📊",
-    },
-    {
-      label: "Batch Model Accuracy",
-      value: accuracy,
-      sub:   met ? `${met.date || "Unknown date"} · ${met.n_samples || "?"} test samples` : "No metrics available",
-      cls:   accClass ? `card--accent-${accClass === "good" ? "up" : accClass === "bad" ? "down" : ""}` : "",
-      stripe: accClass === "good" ? "card--stripe-green" : accClass === "bad" ? "card--stripe-red" : "card--stripe-yellow",
-      icon:  "🎯",
-    },
-    {
-      label: "Batch AUC-ROC",
-      value: auc,
-      sub:   met ? `Held-out test set · ${met.date || "unknown date"}` : "No metrics available",
-      cls:   "card--accent-blue",
-      stripe: "card--stripe-blue",
-      icon:  "📐",
-    },
-    {
-      label: "Sharpe Ratio",
-      value: sharpe,
-      sub:   "Annualised, risk-free 5%",
-      cls:   back && toNum(back.sharpe_ratio) > 1 ? "card--accent-up"
-           : back && toNum(back.sharpe_ratio) < 0 ? "card--accent-down" : "",
-      stripe: back && toNum(back.sharpe_ratio) > 1 ? "card--stripe-green"
-            : back && toNum(back.sharpe_ratio) < 0 ? "card--stripe-red" : "card--stripe-yellow",
-      icon:  "⚡",
-    },
-    {
-      label: "Max Drawdown",
-      value: mdd,
-      sub:   "Peak-to-trough",
-      cls:   "card--accent-down",
-      stripe: "card--stripe-red",
-      icon:  "📉",
-    },
-    sentCard,
-  ];
-
-  container.innerHTML = cards.map(c => `
-    <div class="card ${c.stripe} ${c.cls}">
-      <span class="card__icon">${c.icon}</span>
-      <div class="card__label">${c.label}</div>
-      <div class="card__value">${c.value}</div>
-      <div class="card__sub">${c.sub}</div>
-    </div>
-  `).join("");
-
-  // Animate numeric card values
-  container.querySelectorAll(".card__value").forEach(el => {
-    const raw = el.textContent.trim();
-    const n = parseFloat(raw.replace(/[^0-9.\-]/g, ""));
-    if (!isNaN(n) && raw !== "–" && !raw.includes("e")) {
-      animateCounter(el, raw, 700);
-    }
-  });
 }
 
 /* ============================================================================
@@ -1079,31 +964,6 @@ function roundRect(ctx, x, y, w, h, r) {
 /* ============================================================================
    UTILITY FUNCTIONS
    ============================================================================ */
-
-/**
- * Animate a numeric card value from 0 to its target.
- * Preserves the original format (%, decimal places, suffix).
- */
-function animateCounter(el, targetStr, duration) {
-  const suffix   = targetStr.replace(/[\d.\-]/g, "");         // e.g. "%" or "x"
-  const target   = parseFloat(targetStr.replace(/[^0-9.\-]/g, ""));
-  const decimals = (targetStr.split(".")[1] || "").replace(/[^0-9]/g, "").length;
-
-  if (isNaN(target)) return;
-
-  const start = performance.now();
-  function step(now) {
-    const elapsed = now - start;
-    const progress = Math.min(elapsed / duration, 1);
-    // Ease-out cubic
-    const eased = 1 - Math.pow(1 - progress, 3);
-    const current = target * eased;
-    el.textContent = current.toFixed(decimals) + suffix;
-    if (progress < 1) requestAnimationFrame(step);
-    else el.textContent = targetStr; // snap to exact value
-  }
-  requestAnimationFrame(step);
-}
 
 /** Parse a string/number to float safely. */
 function toNum(v) { return parseFloat(String(v)); }
