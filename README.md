@@ -179,6 +179,32 @@ dashboard server are separate processes. If the browser reports a refused
 connection, check that the server command is still running. Serve the dashboard
 over HTTP rather than opening the HTML file directly so it can load its CSV data.
 
+The interactive dashboard requires `start_dashboard.py`, not a generic static
+server. It reads `stock_prediction_list.txt` and automatically calculates
+watchlist forecasts on opening or refresh. Enter a Yahoo Finance symbol to
+forecast another ticker without changing the saved list. Click a watchlist tile
+to see all four horizons. Requests run one at a time; downloading history and
+training can take a while. Invalid symbols, missing data and insufficient
+history are reported in the dashboard.
+
+The interactive forecasts train a separate ticker-specific model for 1, 5, 10
+and 21 trading days using up to five years of daily price history. Each predicts
+whether the closing price at that horizon exceeds the latest available close.
+The displayed up score is the model's probability estimate, not a predicted
+price return or a calibrated guarantee. A chronological holdout reports
+historical directional accuracy; training labels that overlap the holdout
+are excluded. The final model is refit on all available labelled history.
+Overlapping holdout periods are not independent, and past accuracy does not
+guarantee future results. The latest daily bar may be incomplete while markets
+are open. Forecasts are not financial advice.
+
+The older batch CSV predictions shown below the interactive panel are separate:
+they are filtered to the saved watchlist and labelled with their export date.
+Changing the list does not regenerate them; `python main.py predict` or the
+scheduler does that. Metrics, backtests and sentiment panels likewise show
+their own saved exports and may be stale. Interactive forecasts do not modify
+those files or the saved ticker list.
+
 Training exports evaluation metrics to `dashboard/data/metrics.csv`, and
 prediction exports price predictions to `dashboard/data/predictions.csv`.
 The dashboard also reads backtest, equity curve, ticker win-rate, and sentiment

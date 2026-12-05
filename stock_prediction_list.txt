@@ -5,12 +5,9 @@
 # Remove or edit entries below to customise your prediction universe.
 # The pipeline will fall back to its built-in defaults if this file is absent.
 
-AAPL
-MSFT
-GOOGL
 AMZN
-META
 NVDA
-TSLA
-MU
-VRT
+ABNB
+HOOD
+RPRX
+VZ

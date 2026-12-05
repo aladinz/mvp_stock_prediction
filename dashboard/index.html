@@ -28,6 +28,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Stock Prediction Engine</title>
   <link rel="stylesheet" href="styles.css?v=5" />
@@ -97,6 +100,7 @@
     .heat-tile--up   .heat-tile__arrow { color: #2dd4a0; }
     .heat-tile--down .heat-tile__arrow { color: #f06b6b; }
     .heat-tile__prob { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .heat-tile__prob-label { font-size: 7.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: rgba(255,255,255,0.35); margin-top: 2px; }
     .heat-tile--up   .heat-tile__prob { color: #2dd4a0; }
     .heat-tile--down .heat-tile__prob { color: #f06b6b; }
     .heat-tile__sig { font-size: 8.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: rgba(255,255,255,0.4); margin-top: 1px; }
@@ -148,7 +152,7 @@
         <div class="nav__divider"></div>
         <div class="nav__status">
           <span class="nav__live-dot"></span>
-          <span>Live</span>
+          <span>Local</span>
         </div>
       </div>
       <div class="nav__meta">
@@ -160,6 +164,30 @@
 
   <!-- ── MAIN ─────────────────────────────────────────────────────────────── -->
   <main class="page">
+
+    <section class="section" aria-label="Interactive forecasts">
+      <div class="section-label">
+        <span class="section-label__text">Interactive directional forecasts</span>
+      </div>
+      <div class="panel" style="padding:18px">
+        <form id="forecastForm" style="display:flex;gap:8px;flex-wrap:wrap">
+          <label for="forecastTicker">Yahoo Finance ticker</label>
+          <input id="forecastTicker" name="ticker" type="text" maxlength="20" required
+                 autocomplete="off" placeholder="e.g. AAPL or BRK-B" />
+          <button class="btn btn--ghost" type="submit">Forecast</button>
+        </form>
+        <p style="color:var(--text-muted);font-size:12px">
+          Separate ticker-specific models predict whether the close will be higher after
+          1, 5, 10 or 21 trading days. Scores are not calibrated guarantees; holdout
+          accuracy is historical, not a promise. Latest daily prices can be incomplete
+          during market hours. Forecasts are not financial advice.
+        </p>
+        <div id="forecastResult" role="status" aria-live="polite">Enter a ticker to forecast it without changing your watchlist.</div>
+        <h3 style="margin:20px 0 8px">Saved watchlist: next trading day</h3>
+        <p id="watchlistStatus" role="status" aria-live="polite">Loading watchlist…</p>
+        <div class="heat-grid" id="watchlistGrid"></div>
+      </div>
+    </section>
 
     <!-- Summary cards ──────────────────────────────────────────────────────── -->
     <section class="section" aria-label="Key metrics">
@@ -181,8 +209,12 @@
     <section class="section" aria-label="Conviction heatmap">
       <div class="section-label">
         <span class="section-label__icon">🔥</span>
-        <span class="section-label__text">Price-Model Conviction (ML)</span>
+        <span class="section-label__text">Saved CSV predictions (historical)</span>
       </div>
+      <div style="font-size:11px;color:rgba(255,255,255,0.38);margin:-4px 0 10px;padding:6px 10px;background:rgba(255,255,255,0.04);border-radius:6px;border-left:3px solid rgba(245,200,66,0.45);">
+        Historical batch export, not the live watchlist above. Other metrics and sentiment panels also use their own saved exports and may be outdated. Each tile shows the model score for its indicated direction, not a price return.
+      </div>
+      <p id="exportStatus" style="font-size:12px;color:var(--text-muted)"></p>
       <div class="heat-grid" id="heatmapGrid"></div>
     </section>
 
@@ -387,6 +419,6 @@
   <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=interactive-1"></script>
 </body>
 </html>

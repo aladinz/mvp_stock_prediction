@@ -1,8 +1,12 @@
 import http.server
+import json
 import threading
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
+import pytest
 import start_dashboard
+from src.models import interactive
 
 
 def test_launcher_serves_dashboard_from_any_directory(monkeypatch, tmp_path, capsys):
@@ -41,3 +45,31 @@ def test_launcher_serves_dashboard_from_any_directory(monkeypatch, tmp_path, cap
         thread.join(timeout=5)
 
     assert not thread.is_alive()
+
+
+def test_forecast_api_requires_same_origin(monkeypatch, tmp_path):
+    monkeypatch.setattr(interactive, "forecast_ticker", lambda ticker, config: {"ticker": ticker})
+    handler = start_dashboard.functools.partial(
+        start_dashboard.DashboardHandler, directory=str(tmp_path)
+    )
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        body = json.dumps({"ticker": "TEST"}).encode()
+        request = Request(url + "/api/forecast", body, {
+            "Content-Type": "application/json", "Origin": url,
+        })
+        with urlopen(request, timeout=5) as response:
+            assert json.load(response) == {"ticker": "TEST"}
+        request = Request(url + "/api/forecast", body, {
+            "Content-Type": "application/json", "Origin": "http://example.com",
+        })
+        with pytest.raises(HTTPError) as error:
+            urlopen(request, timeout=5)
+        assert error.value.code == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
