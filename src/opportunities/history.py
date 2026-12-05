@@ -28,12 +28,18 @@ def _connect(path: Path) -> sqlite3.Connection:
             score REAL, classification TEXT, sentiment REAL, news_count INTEGER,
             model_score REAL, details TEXT NOT NULL, transaction_cost REAL,
             outcome_status TEXT NOT NULL, entry_date TEXT, exit_date TEXT,
-            entry_price REAL, exit_price REAL, gross_return REAL, net_return REAL
+            entry_price REAL, exit_price REAL, gross_return REAL, net_return REAL,
+            action TEXT NOT NULL DEFAULT 'undecided'
         )
     """)
     columns = {row["name"] for row in db.execute("PRAGMA table_info(opportunities)")}
-    if "transaction_cost" not in columns:
-        db.execute("ALTER TABLE opportunities ADD COLUMN transaction_cost REAL")
+    if not {"transaction_cost", "action"}.issubset(columns):
+        db.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(opportunities)")}
+        if "transaction_cost" not in columns:
+            db.execute("ALTER TABLE opportunities ADD COLUMN transaction_cost REAL")
+        if "action" not in columns:
+            db.execute("ALTER TABLE opportunities ADD COLUMN action TEXT NOT NULL DEFAULT 'undecided'")
         db.commit()
     return db
 
@@ -122,10 +128,28 @@ def read_history(path: Path) -> list[dict]:
         rows = db.execute("""
             SELECT id, recorded_at, ticker, as_of, horizon, sector, exchange, regime,
                    score, classification, sentiment, news_count, model_score, outcome_status,
-                   entry_date, exit_date, entry_price, exit_price, gross_return, net_return, transaction_cost
+                   entry_date, exit_date, entry_price, exit_price, gross_return, net_return, transaction_cost, action, details
             FROM opportunities ORDER BY id DESC
         """).fetchall()
-    return [dict(row) for row in rows]
+    result = []
+    for row in rows:
+        item = dict(row)
+        details = json.loads(item.pop("details"))
+        factors = details.get("factors", {})
+        item.update(trend_score=factors.get("trend_score"), rs_spy=factors.get("rs_spy"), rs_qqq=factors.get("rs_qqq"))
+        result.append(item)
+    return result
+
+
+def set_snapshot_action(path: Path, snapshot_id: int, action: str) -> None:
+    if type(snapshot_id) is not int or snapshot_id < 1 or action not in ("entered", "missed", "undecided"):
+        raise ValueError("A valid snapshot and action are required.")
+    if not path.exists():
+        raise ValueError("Snapshot not found.")
+    with closing(_connect(path)) as db, db:
+        cursor = db.execute("UPDATE opportunities SET action = ? WHERE id = ?", (action, snapshot_id))
+        if cursor.rowcount != 1:
+            raise ValueError("Snapshot not found.")
 
 
 def summarize_history(rows: list[dict]) -> dict:
@@ -158,7 +182,8 @@ def summarize_history(rows: list[dict]) -> dict:
         "sectors": groups("sector"), "regimes": groups("regime"), "score_buckets": groups("classification"),
         "best": sorted(completed, key=lambda row: row["net_return"], reverse=True)[:5],
         "worst": sorted(completed, key=lambda row: row["net_return"])[:5],
-        "missed": [row for row in completed if row["classification"] == "No Edge" and row["net_return"] > 0][:5],
+        "missed": [row for row in rows if row.get("action") == "missed"
+                   and row["score"] is not None and row["score"] >= 80][:5],
     }
 
 
@@ -166,9 +191,9 @@ def export_history(rows: list[dict]) -> str:
     """Export snapshots and outcomes for grouping by score, sector and regime."""
     columns = [
         "id", "recorded_at", "ticker", "as_of", "horizon", "sector", "exchange",
-        "regime", "score", "classification", "sentiment", "news_count", "model_score",
+        "regime", "score", "classification", "trend_score", "rs_spy", "rs_qqq", "sentiment", "news_count", "model_score",
         "outcome_status", "entry_date", "exit_date", "entry_price", "exit_price",
-        "gross_return", "net_return", "transaction_cost",
+        "gross_return", "net_return", "transaction_cost", "action",
     ]
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=columns, extrasaction="ignore", lineterminator="\n")

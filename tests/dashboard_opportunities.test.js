@@ -35,9 +35,11 @@ function dashboard(responses) {
     renderWatchlistForecasts() {}, renderPredictionsTable() {}, renderSentimentHeatmap() {},
     renderHeatmap() {}, renderSentimentTable() {}, clearCardForecast() {}, setWatchlistStatus() {},
     showWatchlistResult() {}, updateWatchlistForecast() {}, loadEvaluationHistory: async () => {},
+    renderV3Opportunities() {}, renderV3Candidate() {}, renderJournalActions() {}, clearV3Candidate() {}, clearMarketIntelligence() {},
+    loadMarketIntelligence() {}, loadPortfolio() {},
   });
   const source = fs.readFileSync(path.join(__dirname, "..", "dashboard", "opportunities.js"), "utf8")
-    .replace(/loadOpportunityHistory\(\);\s*updateOpportunityWatchlist\(\);\s*$/, "");
+    .replace(/loadOpportunityHistory\(\);\s*loadPortfolio\(\);\s*updateOpportunityWatchlist\(\);\s*$/, "");
   vm.runInContext(source, context);
   return { elements, run: code => vm.runInContext(code, context), el: id => document.getElementById(id) };
 }

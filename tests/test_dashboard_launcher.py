@@ -200,3 +200,48 @@ def test_opportunity_api_checks_origin_and_reports_errors(monkeypatch, tmp_path)
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_local_portfolio_and_journal_api(monkeypatch, tmp_path):
+    from src.opportunities.history import save_snapshot, read_history
+    from src.pipeline import runner
+
+    monkeypatch.setattr(start_dashboard, "PORTFOLIO_PATH", tmp_path / "portfolio.json")
+    monkeypatch.setattr(start_dashboard, "OPPORTUNITY_HISTORY", tmp_path / "opportunities.sqlite3")
+    monkeypatch.setattr(runner, "load_config", lambda path: {"data": {"raw_path": str(tmp_path / "raw")}})
+    snapshot_id = save_snapshot(start_dashboard.OPPORTUNITY_HISTORY, {
+        "recorded_at": "2026-12-05T16:00:00+00:00", "ticker": "TEST", "as_of": "2026-12-04",
+        "horizon": 5, "metadata": {"sector": "Tech", "exchange": "NMS"}, "market": {"regime": "BULL"},
+        "trade_score": {"score": 82, "classification": "High Conviction"},
+        "sentiment": {"score": 0.1, "headline_count": 1}, "model_score": 0.6,
+    })
+    handler = start_dashboard.functools.partial(start_dashboard.DashboardHandler, directory=str(tmp_path))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    def post(path, body, origin=url):
+        return Request(url + path, json.dumps(body).encode(), {"Content-Type": "application/json", "Origin": origin})
+    try:
+        body = {"operation": "save", "holding": {
+            "ticker": "TEST", "shares": 1, "market_value": 100, "cost_basis": None,
+            "account_type": "Roth IRA", "asset_class": "Individual Stock",
+            "sector": "Tech", "date_added": "2026-12-05",
+        }}
+        with pytest.raises(HTTPError) as error:
+            urlopen(post("/api/portfolio", body, "http://example.com"), timeout=5)
+        assert error.value.code == 403
+        assert not start_dashboard.PORTFOLIO_PATH.exists()
+        with urlopen(post("/api/portfolio", body), timeout=5) as response:
+            holding_id = json.load(response)["holding"]["id"]
+        with urlopen(url + "/api/portfolio?ticker=TEST&sector=Tech", timeout=5) as response:
+            assert json.load(response)["context"]["candidate_held"]
+        with urlopen(post("/api/opportunity-action", {"snapshot_id": snapshot_id, "action": "missed"}), timeout=5):
+            pass
+        assert read_history(start_dashboard.OPPORTUNITY_HISTORY)[0]["action"] == "missed"
+        with urlopen(post("/api/portfolio", {"operation": "delete", "id": holding_id}), timeout=5):
+            pass
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

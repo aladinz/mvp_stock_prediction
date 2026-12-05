@@ -5,6 +5,7 @@ import http.server
 import json
 import logging
 from pathlib import Path
+import sqlite3
 import threading
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
@@ -13,6 +14,7 @@ import webbrowser
 ROOT = Path(__file__).resolve().parent
 EVALUATION_HISTORY = ROOT / "data" / "interactive_evaluations.sqlite3"
 OPPORTUNITY_HISTORY = ROOT / "data" / "opportunity_history.sqlite3"
+PORTFOLIO_PATH = ROOT / "data" / "portfolio.json"
 logger = logging.getLogger(__name__)
 _forecast_lock = threading.Lock()
 _sentiment_lock = threading.Lock()
@@ -32,18 +34,34 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
-        if parsed.path in ("/api/market-regime", "/api/opportunity-history", "/api/opportunity-export"):
+        if parsed.path in ("/api/market-regime", "/api/market-health", "/api/opportunity-history", "/api/opportunity-export", "/api/portfolio"):
             expected_host = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != expected_host:
                 self._json(403, {"error": "Requests must come from this dashboard."})
                 return
             try:
-                if parsed.path == "/api/market-regime":
-                    from src.opportunities.service import refresh_market
+                if parsed.path in ("/api/market-regime", "/api/market-health"):
+                    from src.opportunities.service import refresh_market, refresh_market_intelligence
                     from src.pipeline.runner import load_config
 
                     config = load_config(str(ROOT / "config" / "settings.yaml"))
-                    self._json(200, refresh_market(str(ROOT / config["data"]["raw_path"])))
+                    raw_path = str(ROOT / config["data"]["raw_path"])
+                    if parsed.path == "/api/market-regime":
+                        self._json(200, refresh_market(raw_path))
+                    else:
+                        snapshot = parse_qs(parsed.query).get("market_snapshot", [""])[0]
+                        self._json(200, refresh_market_intelligence(raw_path, snapshot))
+                elif parsed.path == "/api/portfolio":
+                    from src.opportunities.portfolio import portfolio_context, read_portfolio
+                    from src.pipeline.runner import load_config
+
+                    query = parse_qs(parsed.query)
+                    candidate = query.get("ticker", [""])[0]
+                    sector = query.get("sector", [""])[0]
+                    config = load_config(str(ROOT / "config" / "settings.yaml"))
+                    holdings = read_portfolio(PORTFOLIO_PATH)
+                    context = portfolio_context(holdings, str(ROOT / config["data"]["raw_path"]), candidate, sector)
+                    self._json(200, {"holdings": holdings, "context": context})
                 else:
                     from src.opportunities.history import export_history, read_history, summarize_history
 
@@ -103,7 +121,7 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/forecast", "/api/sentiment", "/api/opportunity"):
+        if self.path not in ("/api/forecast", "/api/sentiment", "/api/opportunity", "/api/opportunity-action", "/api/portfolio"):
             self.send_error(404)
             return
         expected_host = f"127.0.0.1:{self.server.server_port}"
@@ -111,7 +129,7 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
                 or self.headers.get("Origin") != f"http://{expected_host}"
                 or self.headers.get_content_type() != "application/json"):
             length = self.headers.get("Content-Length", "")
-            if len(length) <= 4 and length.isdigit() and 0 < int(length) <= 1024:
+            if len(length) <= 4 and length.isdigit() and 0 < int(length) <= 8192:
                 self.connection.settimeout(2)
                 try:
                     self.rfile.read(int(length))
@@ -121,14 +139,41 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 1024:
+            max_length = 8192 if self.path == "/api/portfolio" else 1024
+            if not 0 < length <= max_length:
                 raise ValueError("Invalid request size.")
             request = json.loads(self.rfile.read(length))
-            ticker = request.get("ticker") if isinstance(request, dict) else None
-            if not isinstance(ticker, str):
+            if not isinstance(request, dict):
+                raise ValueError("A JSON object is required.")
+            ticker = request.get("ticker")
+            if self.path in ("/api/forecast", "/api/sentiment", "/api/opportunity") and not isinstance(ticker, str):
                 raise ValueError("A ticker is required.")
         except (ValueError, UnicodeDecodeError) as exc:
             self._json(400, {"error": str(exc)})
+            return
+
+        if self.path in ("/api/opportunity-action", "/api/portfolio"):
+            try:
+                if self.path == "/api/opportunity-action":
+                    from src.opportunities.history import set_snapshot_action
+
+                    set_snapshot_action(OPPORTUNITY_HISTORY, request.get("snapshot_id"), request.get("action"))
+                    self._json(200, {"updated": True})
+                else:
+                    from src.opportunities.portfolio import delete_holding, save_holding
+
+                    if request.get("operation") == "save":
+                        self._json(200, {"holding": save_holding(PORTFOLIO_PATH, request.get("holding"))})
+                    elif request.get("operation") == "delete":
+                        delete_holding(PORTFOLIO_PATH, request.get("id"))
+                        self._json(200, {"deleted": True})
+                    else:
+                        raise ValueError("Unknown portfolio operation.")
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except (OSError, sqlite3.Error):
+                logger.exception("Could not update local journal or portfolio")
+                self._json(500, {"error": "Could not update local data; see the dashboard server log."})
             return
 
         lock = _sentiment_lock if self.path == "/api/sentiment" else _forecast_lock

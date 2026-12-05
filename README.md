@@ -188,6 +188,57 @@ without changing the saved list. Requests run one at a time; downloading
 history and training can take a while. Invalid symbols, missing data, stale
 benchmark dates and insufficient history are reported rather than ranked.
 
+### Trader decision support
+
+The action list suggests items to **review**, not orders. Analyze Any Ticker
+shows the 1-, 5-, 10- and 21-session model up scores and whether their
+directions agree. Score distance from 50% is not calibrated confidence.
+The score explainer lists each weighted component, the pre-risk subtotal,
+and the ATR adjustment separately; rounding may affect displayed sums.
+The regime is displayed as context and does not change the V2 score.
+
+The optional long-side setup is an illustrative, unvalidated reference:
+entry range is latest close ± 0.25 ATR14; stop is close − 1.5 ATR14;
+targets are close + 1.5 ATR14 and close + 3 ATR14. Reward/risk uses the
+entry midpoint, so ratios differ at other entry prices. If the stop is not
+positive the setup is unavailable. The selected horizon is a reference,
+not a guaranteed holding period. Provider-reported earnings dates may be
+unavailable, stale, or revised; independently verify them. Prices can gap,
+stops may not fill at their displayed level, and the setup is not backtested,
+personalized, or a recommendation.
+
+Market Health is a transparent proxy, not a breadth measure: 25 points each
+for SPY, QQQ and IWM above their 50-session EMA and VIX below 20. If any
+required index is unavailable or has a different date, the score is
+unavailable. Advance/decline and market-wide breadth remain unavailable.
+Sector leadership uses ETF 20-session excess return versus SPY, converted
+to `clip(50 + 500 * excess_return, 0, 100)`; leading is 65 or above,
+lagging 35 or below. Consumer averages XLY and XLP. These are proxies, not
+sector constituent breadth; each missing or stale ETF is reported explicitly.
+
+Coach insights are deterministic historical comparisons, not generative AI.
+They compare earlier completed scored snapshots in the same horizon, regime
+and score bucket; at least 20 matching outcomes are required for statistics.
+Best/worst regime comparison additionally requires at least 20 observations
+in each of at least two regimes within the same horizon and score bucket.
+Snapshots may overlap, represent hypothetical open-to-open outcomes, and
+are not independent actual trades; sample size is not statistical confidence.
+
+Portfolio Awareness is optional and stores manually entered holdings in
+`data/portfolio.json` (local and git-ignored). You can add, edit and delete
+holdings; values, sector, industry and optional ETF constituent tickers are
+entered manually, not synchronized with a broker. Sector and industry
+exposure are proportions of manually supplied market values, with high at
+40% and moderate at 20%; ETFs use their assigned category rather than an
+invented constituent allocation. Duplicate tickers and manually supplied
+ETF constituent overlaps are flagged without asserting their weights.
+Correlations use only local `data/raw/<ticker>.csv` adjusted closes, the last
+60 aligned returns, a minimum of 30 observations, and a 0.75 positive
+correlation threshold. No holdings, quantities or portfolio-derived ticker
+requests are sent to a market-data provider. Missing or insufficient local
+data is flagged. This context does not alter trade scores, calculate position
+sizes, or execute or recommend rebalancing.
+
 ### Opportunity ranking methodology
 
 The market snapshot uses daily SPY, QQQ and VIX (`^VIX`) data on the same
@@ -242,7 +293,10 @@ and average holding period is the mean horizon. Undefined metrics show
 unavailable. Sharpe and maximum drawdown are unavailable without an explicit
 portfolio/equity series. AI Coach CSV contains all snapshots and outcomes,
 while the page shows the latest 100 plus sector, regime, score-group, best,
-worst, and positive No Edge outcomes. Score-group win rates are empirical,
+worst, and explicitly marked missed high-score snapshots, including pending
+or negative outcomes. Mark a
+snapshot entered, missed, or undecided in the history table; no action is
+inferred from a hypothetical result. Score-group win rates are empirical,
 not confidence calibration; true calibration requires a probability target.
 Historical point-in-time news was not collected, so no historical composite
 strategy backtest is claimed.

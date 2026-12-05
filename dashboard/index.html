@@ -2,18 +2,8 @@
 <!--
   Stock Prediction Engine – Local Dashboard
   ==========================================
-  Open this file directly in a browser while serving the DASHBOARD FOLDER
-  (not the project root) via a local HTTP server.
-
-  Quick start – run from the project root (Stock_Prediction_Engine/):
-    python -m http.server 8181 --directory dashboard
-    npx serve dashboard
-    live-server dashboard
-
-  Then navigate to:  http://localhost:8181
-
-  ⚠️  Do NOT serve the project root – the browser will show a directory
-  listing.  The --directory flag (or cd into dashboard/ first) is required.
+  Run python start_dashboard.py from the project root. The interactive API
+  and local portfolio require the dashboard launcher, not a static server.
 
   The dashboard reads CSV files from ./data/:
     predictions.csv              – next-day directional predictions per ticker
@@ -92,6 +82,11 @@
     .heat-tile { flex: 1 1 calc(10% - 10px); min-width: 88px; padding: 14px 10px 11px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default; transition: transform 0.2s, box-shadow 0.2s; border: 1px solid transparent; }
     .heat-tile--up   { background: linear-gradient(160deg, rgba(45,212,160,0.2) 0%, rgba(45,212,160,0.08) 100%); border-color: rgba(45,212,160,0.32); }
     .heat-tile--down { background: linear-gradient(160deg, rgba(240,107,107,0.2) 0%, rgba(240,107,107,0.08) 100%); border-color: rgba(240,107,107,0.32); }
+    .heat-tile--weak { background: rgba(245,200,66,0.1); border-color: rgba(245,200,66,0.22); }
+    .heat-tile--unknown { background: rgba(137,147,171,0.12); border-color: rgba(137,147,171,0.25); }
+    .page { display:flex; flex-direction:column; }
+    .v3-history { order: 20; }
+    .v3-advanced { order: 30; }
     .heat-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
     .heat-tile__ticker { font-size: 12px; font-weight: 800; color: #eceff8; }
     .heat-tile__arrow  { font-size: 15px; }
@@ -163,10 +158,18 @@
   <!-- ── MAIN ─────────────────────────────────────────────────────────────── -->
   <main class="page">
 
+    <section class="section" aria-label="Tonight's action list">
+      <div class="panel"><h2 class="panel__title">Tonight's Action List</h2>
+        <p style="font-size:12px;color:var(--text-muted)">Review prompts are informational, not personalized trade instructions.</p>
+        <div id="actionList" role="status">Waiting for market and watchlist data…</div>
+      </div>
+    </section>
+
     <section class="section" aria-label="Market regime">
       <div class="panel">
-        <h2 class="panel__title">Market Regime</h2>
+        <h2 class="panel__title">Market Health</h2>
         <p id="marketRegime" role="status">Loading SPY, QQQ and VIX…</p>
+        <p id="marketHealth" role="status">Loading index and sector proxies…</p>
         <p style="font-size:12px;color:var(--text-muted)">Rule agreement is not a calibrated probability. The latest daily bars may be incomplete.</p>
       </div>
     </section>
@@ -180,6 +183,21 @@
           <table class="table"><thead><tr><th>Rank</th><th>Ticker</th><th>Trade Score</th><th>Trend</th><th>Relative Strength</th><th>Sentiment</th><th>Regime</th></tr></thead>
             <tbody id="topOpportunities"><tr><td colspan="7">Waiting for candidates…</td></tr></tbody></table>
         </div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Analyze any ticker">
+      <div class="panel">
+        <h2 class="panel__title">Analyze Any Ticker</h2>
+        <form id="candidateForm" style="display:flex;gap:8px;flex-wrap:wrap">
+          <label for="candidateTicker">Yahoo Finance ticker</label>
+          <input id="candidateTicker" maxlength="20" required autocomplete="off" placeholder="e.g. AAPL or BRK-B">
+          <button class="btn btn--ghost" type="submit">Analyze</button>
+        </form>
+        <p id="candidateDetails" role="status">Select a watchlist ticker or analyze another without changing the saved list.</p>
+        <h3>Prediction outlook</h3>
+        <div id="predictionOutlook">Select or analyze a ticker.</div>
+        <p style="font-size:12px;color:var(--text-muted)">Up scores and score distance are uncalibrated model outputs, not verified forecast confidence.</p>
       </div>
     </section>
 
@@ -198,6 +216,7 @@
           </select>
         </div>
         <p style="font-size:12px;color:var(--text-muted)">Unavailable news or input data leaves a ticker unranked; no neutral value is substituted. Select a ticker for details.</p>
+        <div id="v3Heatmap" class="heat-grid"></div>
         <div class="table-wrap">
           <table class="table"><thead><tr><th>Rank</th><th>Ticker</th><th>Trade Score</th><th>Conviction</th><th>Trend</th><th>RS vs SPY</th><th>RS vs QQQ</th><th>Sentiment</th><th>Regime</th></tr></thead>
             <tbody id="rankingBody"><tr><td colspan="9">Waiting for candidates…</td></tr></tbody></table>
@@ -205,15 +224,53 @@
       </div>
     </section>
 
-    <section class="section" aria-label="Ticker analysis">
+    <section class="section" aria-label="Sector leadership">
       <div class="panel">
-        <h2 class="panel__title">Ticker Analysis</h2>
-        <form id="candidateForm" style="display:flex;gap:8px;flex-wrap:wrap">
-          <label for="candidateTicker">Yahoo Finance ticker</label>
-          <input id="candidateTicker" maxlength="20" required autocomplete="off" placeholder="e.g. AAPL or BRK-B">
-          <button class="btn btn--ghost" type="submit">Analyze</button>
+        <h2 class="panel__title">Sector Leadership</h2>
+        <p style="font-size:12px;color:var(--text-muted)">Sector ETF 20-session excess return versus SPY; Consumer averages XLY and XLP. Proxy scores are unvalidated and are not market breadth.</p>
+        <div id="sectorLeadership" role="status">Loading sector proxies…</div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Trade setup">
+      <div class="panel">
+        <h2 class="panel__title">Illustrative Trade Setup</h2>
+        <p style="font-size:12px;color:var(--text-muted)">ATR-based reference levels, not orders or recommendations. Gaps, earnings and liquidity can invalidate them; actual fills can differ.</p>
+        <div id="tradeSetup">Select or analyze a ticker.</div>
+        <h3>Why This Score?</h3><div id="scoreExplanation">Select or analyze a ticker.</div>
+        <h3>Decision Summary</h3><div id="decisionSummary">Select or analyze a ticker.</div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="AI coach insights">
+      <div class="panel">
+        <h2 class="panel__title">AI Coach Insights</h2>
+        <p style="font-size:12px;color:var(--text-muted)">Rule-based historical comparison, not generative AI. Prior snapshots may overlap and are not independent trades.</p>
+        <div id="coachInsight">Select or analyze a ticker.</div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Portfolio awareness">
+      <div class="panel">
+        <h2 class="panel__title">Portfolio Awareness</h2>
+        <p style="font-size:12px;color:var(--text-muted)">Local only. Context, not sizing, rebalancing or trade advice. Correlations use locally cached prices; ETF overlap uses only constituent tickers you enter.</p>
+        <form id="holdingForm" class="table-controls">
+          <label>Ticker <input id="holdingTicker" required maxlength="20" placeholder="CASH for cash"></label>
+          <label>Shares <input id="holdingShares" type="number" min="0" step="any" required></label>
+          <label>Market value <input id="holdingValue" type="number" min="0" step="any" required></label>
+          <label>Cost basis (optional) <input id="holdingCost" type="number" min="0" step="any"></label>
+          <label>Account <select id="holdingAccount"><option>Roth IRA</option><option>Taxable Brokerage</option><option>Cash</option></select></label>
+          <label>Asset class <select id="holdingClass"><option>Individual Stock</option><option>ETF</option><option>Bond ETF</option><option>Gold ETF</option><option>Cash</option></select></label>
+          <label>Sector <input id="holdingSector" maxlength="80" required placeholder="Sector, Unknown or Cash"></label>
+          <label>Industry (optional) <input id="holdingIndustry" maxlength="80"></label>
+          <label>Date added <input id="holdingDate" type="date" required></label>
+          <label>ETF constituents (optional, comma-separated) <input id="holdingConstituents" placeholder="NVDA, AMD"></label>
+          <button class="btn btn--ghost" type="submit">Add holding</button>
+          <button class="btn btn--ghost" id="cancelHoldingEdit" type="button">Clear form</button>
         </form>
-        <p id="candidateDetails" role="status">Select a watchlist ticker or analyze another without changing the saved list.</p>
+        <p id="portfolioStatus" role="status">Loading local portfolio…</p>
+        <div id="portfolioSummary"></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Ticker</th><th>Shares</th><th>Value</th><th>Cost basis</th><th>Account</th><th>Class</th><th>Sector</th><th>Industry</th><th>Added</th><th></th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
       </div>
     </section>
 
@@ -226,7 +283,7 @@
       </div>
     </section>
 
-    <details class="section">
+    <details class="section v3-advanced">
       <summary class="panel__title">Advanced Quant Metrics and Legacy Exports</summary>
     <section class="section" aria-label="Interactive forecasts">
       <div class="section-label">
@@ -443,7 +500,7 @@
     </details>
 
     <!-- Model accuracy history table ────────────────────────────────────────── -->
-    <section class="section" aria-label="Accuracy history">
+    <section class="section v3-history" aria-label="Accuracy history">
       <div class="panel">
         <div class="panel__head">
           <h2 class="panel__title"><span class="panel__title-icon">🕓</span>Evaluation History</h2>
@@ -453,9 +510,12 @@
         <a class="btn btn--ghost" href="./api/opportunity-export">Export AI Coach CSV</a>
         <p id="opportunityHistoryStatus" role="status">Loading snapshot history…</p>
         <div id="opportunityGroups" style="font-size:12px;color:var(--text-muted)"></div>
+        <h3>Missed Opportunities</h3>
+        <p style="font-size:12px;color:var(--text-muted)">Only high-score snapshots explicitly marked missed appear here; returns may be pending or negative.</p>
+        <div id="missedOpportunities" role="status">Loading…</div>
         <div class="table-wrap">
-          <table class="table"><thead><tr><th>Recorded</th><th>Ticker</th><th>Horizon</th><th>Score</th><th>Regime</th><th>Sector</th><th>Sentiment</th><th>Outcome</th><th>Net return</th></tr></thead>
-            <tbody id="opportunityHistoryBody"><tr><td colspan="9">Loading…</td></tr></tbody></table>
+          <table class="table"><thead><tr><th>Recorded</th><th>Ticker</th><th>Horizon</th><th>Score</th><th>Trend</th><th>RS vs SPY</th><th>RS vs QQQ</th><th>Regime</th><th>Sector</th><th>Sentiment</th><th>Model up score</th><th>Outcome</th><th>Net return</th><th>Action</th></tr></thead>
+            <tbody id="opportunityHistoryBody"><tr><td colspan="14">Loading…</td></tr></tbody></table>
         </div>
         <h3 style="margin-top:24px">Advanced interactive model evaluations</h3>
         <p style="font-size:12px;color:var(--text-muted)">
@@ -541,6 +601,7 @@
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
   <script src="app.js?v=batch-history-1"></script>
-  <script src="opportunities.js?v=1"></script>
+  <script src="trader.js?v=1"></script>
+  <script src="opportunities.js?v=2"></script>
 </body>
 </html>

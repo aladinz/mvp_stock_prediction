@@ -70,6 +70,7 @@ function renderOpportunities() {
       activeCandidate = opportunityRows.find(row => row.ticker === button.dataset.candidate);
       renderCandidate(activeCandidate);
     });
+    renderV3Opportunities(opportunityRows, opportunityMarket);
   });
 }
 
@@ -92,6 +93,7 @@ function renderCandidate(row) {
     (news.error ? `Headline sentiment unavailable: ${esc(news.error)}` :
       `Headline sentiment: ${esc(news.sentiment)} (${opportunityNumber(news.score)}) · News count: ${news.headline_count} · Trend: ${esc(news.trend)} · Latest: ${esc(news.latest_published)}`) +
     (row.metadata.warning ? `<br>Metadata: ${esc(row.metadata.warning)}` : "");
+  renderV3Candidate(row);
 }
 
 async function loadOpportunityHistory() {
@@ -117,25 +119,38 @@ async function loadOpportunityHistory() {
     opportunityEl("opportunityGroups").textContent = [
       groupText("Sector", summary.sectors, "sector"), groupText("Regime", summary.regimes, "regime"),
       groupText("Score group (empirical)", summary.score_buckets, "classification"),
-      `Best: ${setups(summary.best)}. Worst: ${setups(summary.worst)}. ` +
-      `Positive outcomes classified No Edge (potential missed opportunities): ${setups(summary.missed)}.`
+      `Best: ${setups(summary.best)}. Worst: ${setups(summary.worst)}.`
     ].join(" | ");
+    opportunityEl("missedOpportunities").textContent = summary.missed.length ? summary.missed.map(row =>
+      `${row.ticker}: score ${opportunityNumber(row.score)}, ${opportunityPercent(row.net_return)} (${row.outcome_status})`
+    ).join(" · ") : "No high-score snapshots marked missed.";
     opportunityEl("opportunityHistoryStatus").textContent = `Showing ${data.rows.length} of ${data.total} snapshots; export includes all.`;
     opportunityEl("opportunityHistoryBody").innerHTML = data.rows.length ? data.rows.map(row =>
       `<tr><td>${esc(row.recorded_at)}</td><td>${esc(row.ticker)}</td><td>${row.horizon}</td>` +
-      `<td>${opportunityNumber(row.score)}</td><td>${esc(row.regime)}</td><td>${esc(row.sector || "Unknown")}</td>` +
-      `<td>${opportunityNumber(row.sentiment)}</td><td>${esc(row.outcome_status)}</td><td>${opportunityPercent(row.net_return)}</td></tr>`
-    ).join("") : `<tr><td colspan="9">No snapshots recorded yet.</td></tr>`;
+      `<td>${opportunityNumber(row.score)}</td><td>${opportunityNumber(row.trend_score)}</td>` +
+      `<td>${opportunityPercent(row.rs_spy)}</td><td>${opportunityPercent(row.rs_qqq)}</td>` +
+      `<td>${esc(row.regime)}</td><td>${esc(row.sector || "Unknown")}</td>` +
+      `<td>${opportunityNumber(row.sentiment)}</td><td>${opportunityPercent(row.model_score)}</td>` +
+      `<td>${esc(row.outcome_status)}</td><td>${opportunityPercent(row.net_return)}</td>` +
+      `<td><select aria-label="Action for ${esc(row.ticker)} snapshot ${row.id}" data-snapshot-action="${row.id}">` +
+      ["undecided", "entered", "missed"].map(action => `<option value="${action}"${row.action === action ? " selected" : ""}>${action}</option>`).join("") +
+      `</select></td></tr>`
+    ).join("") : `<tr><td colspan="14">No snapshots recorded yet.</td></tr>`;
+    renderJournalActions();
   } catch (error) {
     opportunityEl("opportunityPerformanceStatus").textContent = `Could not load outcomes: ${error.message}`;
     opportunityEl("opportunityHistoryStatus").textContent = `Could not load history: ${error.message}`;
+    opportunityEl("missedOpportunities").textContent = `Could not load missed opportunities: ${error.message}`;
   }
 }
 
 async function updateOpportunityWatchlist() {
   if (opportunityRun) {
     opportunityRefreshRequested = true;
+    opportunityMarket = null;
     opportunityRows = [];
+    clearV3Candidate("Refresh queued; waiting for the current ticker.");
+    clearMarketIntelligence();
     watchlistTickers = null;
     state.watchlistPredictions = [];
     clearCardForecast("Refresh queued; waiting for the current request.");
@@ -148,7 +163,8 @@ async function updateOpportunityWatchlist() {
   opportunityRun = (async () => {
     opportunityMarket = null;
     opportunityRows = [];
-    activeCandidate = null;
+    clearV3Candidate("Calculating current watchlist data.");
+    clearMarketIntelligence();
     state.watchlistPredictions = [];
     watchlistTickers = null;
     watchlistErrors = {};
@@ -170,7 +186,9 @@ async function updateOpportunityWatchlist() {
       opportunityMarket = market;
       watchlistTickers = list.tickers;
       if (!watchlistTickers.includes(selectedTicker)) selectedTicker = null;
+      clearV3Candidate("Select a watchlist ticker or analyze another without changing the saved list.");
       renderMarket(market);
+      loadMarketIntelligence(market);
       renderWatchlistForecasts();
       renderPredictionsTable();
       renderHeatmap();
@@ -208,6 +226,9 @@ async function updateOpportunityWatchlist() {
     } catch (error) {
       opportunityEl("marketRegime").textContent = `Market data unavailable: ${error.message}`;
       opportunityEl("opportunityStatus").textContent = `Could not calculate rankings: ${error.message}`;
+      opportunityEl("marketHealth").textContent = `Market health unavailable: ${error.message}`;
+      opportunityEl("sectorLeadership").textContent = `Sector proxies unavailable: ${error.message}`;
+      clearV3Candidate(`Market data unavailable: ${error.message}`);
       clearCardForecast(`Watchlist unavailable: ${error.message}`);
       setWatchlistStatus(`Watchlist unavailable: ${error.message}`);
       opportunityEl("sentimentStatus").textContent = `Watchlist unavailable: ${error.message}`;
@@ -229,15 +250,18 @@ opportunityEl("rankingHorizon").addEventListener("change", updateOpportunityWatc
 opportunityEl("candidateForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (!opportunityMarket) {
-    opportunityEl("candidateDetails").textContent = "Market snapshot unavailable; refresh first.";
+    clearV3Candidate("Market snapshot unavailable; refresh first.");
     return;
   }
   const button = event.currentTarget.querySelector("button");
   button.disabled = true;
-  opportunityEl("candidateDetails").textContent = "Calculating ticker analysis…";
+  clearV3Candidate("Calculating ticker analysis…");
   try {
     const candidate = await requestCandidate(opportunityEl("candidateTicker").value.trim(),
       Number(opportunityEl("rankingHorizon").value), opportunityMarket.snapshot_id);
+    if (!opportunityMarket || candidate.market.snapshot_id !== opportunityMarket.snapshot_id) {
+      throw new Error("Market snapshot changed; analyze the ticker again.");
+    }
     activeCandidate = candidate;
     renderCandidate(candidate);
     const index = opportunityRows.findIndex(row => row.ticker === candidate.ticker);
@@ -251,11 +275,12 @@ opportunityEl("candidateForm").addEventListener("submit", async event => {
     }
     await Promise.all([loadOpportunityHistory(), loadEvaluationHistory()]);
   } catch (error) {
-    opportunityEl("candidateDetails").textContent = `Ticker analysis failed: ${error.message}`;
+    clearV3Candidate(`Ticker analysis failed: ${error.message}`);
   } finally {
     button.disabled = false;
   }
 });
 
 loadOpportunityHistory();
+loadPortfolio();
 updateOpportunityWatchlist();

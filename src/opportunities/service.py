@@ -15,7 +15,9 @@ from shared.validation import normalize_yahoo_ticker
 from src.evaluation.interactive_history import save_evaluation
 from src.ingestion.fetcher import DataFetcher
 from src.models.interactive import forecast_history
-from src.opportunities.history import save_snapshot, settle_pending
+from src.opportunities.decision import coach_insight, decision_context
+from src.opportunities.history import read_history, save_snapshot, settle_pending
+from src.opportunities.market import SECTOR_ETFS, market_intelligence
 from src.opportunities.scoring import market_regime, technical_factors, trade_score
 
 logger = logging.getLogger(__name__)
@@ -48,6 +50,17 @@ def _market_for_id(snapshot_id: str) -> dict:
         return _market_snapshot.copy()
 
 
+def refresh_market_intelligence(raw_path: str, snapshot_id: str) -> dict:
+    market = _market_for_id(snapshot_id)
+    fetcher = DataFetcher(raw_path)
+    today = date.today()
+    start = (today - timedelta(days=550)).isoformat()
+    end = (today + timedelta(days=1)).isoformat()
+    symbols = {"QQQ", "IWM", *(symbol for group in SECTOR_ETFS.values() for symbol in group)}
+    prices = {symbol: fetcher.fetch_ticker(symbol, start, end) for symbol in sorted(symbols)}
+    return market_intelligence(market, prices)
+
+
 def ticker_metadata(ticker: str) -> dict:
     """Fetch sector and exchange without inventing unknown values."""
     try:
@@ -58,9 +71,15 @@ def ticker_metadata(ticker: str) -> dict:
     if not isinstance(info, dict):
         raise ValueError("Yahoo Finance returned invalid ticker metadata.")
     sector, exchange = info.get("sector"), info.get("exchange")
+    earnings = info.get("earningsTimestampStart") or info.get("earningsTimestamp")
+    try:
+        earnings_date = datetime.fromtimestamp(earnings, timezone.utc).date().isoformat() if isinstance(earnings, (int, float)) else None
+    except (ValueError, OverflowError, OSError):
+        earnings_date = None
     return {
         "sector": sector if isinstance(sector, str) and sector else None,
         "exchange": exchange if isinstance(exchange, str) and exchange else None,
+        "earnings_date": earnings_date,
         "warning": None if sector and exchange else "Sector or exchange metadata unavailable.",
     }
 
@@ -98,9 +117,11 @@ def calculate_candidate(
         "model_score": model["prob_up"], "sentiment": sentiment, "metadata": metadata,
         "trade_score": score,
     }
+    candidate["decision"] = decision_context(candidate)
     try:
         settle_pending(history_path, ticker, prices)
-        save_snapshot(history_path, candidate)
+        candidate["coach"] = coach_insight(candidate, read_history(history_path))
+        candidate["snapshot_id"] = save_snapshot(history_path, candidate)
         save_evaluation(evaluation_path, forecast)
     except (sqlite3.Error, OSError, ValueError) as exc:
         logger.exception("Could not save opportunity history for %s", ticker)

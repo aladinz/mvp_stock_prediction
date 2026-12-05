@@ -30,7 +30,7 @@ def test_candidate_is_unranked_when_news_unavailable(monkeypatch, tmp_path):
     monkeypatch.setattr(service, "_market_snapshot", market)
     monkeypatch.setattr(service, "DataFetcher", Fetcher)
     monkeypatch.setattr(service, "forecast_history", lambda *args: {
-        "forecasts": [{"trading_days": 5, "prob_up": 0.6}],
+        "forecasts": [{"trading_days": day, "prob_up": 0.6} for day in (1, 5, 10, 21)],
     })
     monkeypatch.setattr(service, "recent_sentiment", missing_news)
     monkeypatch.setattr(service, "ticker_metadata", lambda ticker: {"sector": "Tech", "exchange": "NMS"})
