@@ -243,11 +243,13 @@ verification; choose a pattern after reviewing the chart. Other patterns are
 not detected automatically.
 
 Yahoo's reported future earnings date, if available, fills the calendar-day
-count from today. Provider dates can be wrong or revised: verify them
-independently. Missing or past dates remain unknown, not "no upcoming
-earnings". Confirm catalysts and stop structure, and enter shares and account
-equity yourself. A realized exit is optional. Changing a field invalidates the
-displayed result; selecting another ticker clears the form.
+count from today in the single earnings selector. To override it, select
+**Enter days manually**; select **Verified no upcoming earnings** only after
+checking. Provider dates can be wrong or revised: verify them independently.
+Missing or past dates remain unknown, not "no upcoming earnings". Confirm
+catalysts and stop structure, and enter shares and account equity yourself.
+A realized exit is optional. Changing a field invalidates the displayed result;
+selecting another ticker clears the form.
 
 The app automatically estimates breadth using the current dated equity
 holdings of the iShares Core S&P 500 ETF (IVV) as an S&P 500 proxy and Yahoo
@@ -289,7 +291,9 @@ caps an A/A+ at B. Technical confluence combines market, sector, relative
 strength, trend, volume, setup, stop and reward/risk (the latter scaled to
 10 points) out of 110, rounded to 0–100, then subtracts 20 for market FAIL
 or 8 for WARN. It is a heuristic, **not a calibrated success probability**.
-Input completeness is separate; incomplete checklists remain ungraded.
+The Institutional Trade Verdict summarizes these values alongside the
+checklist's strongest factors, flagged risks and decision label. Input
+completeness is separate; incomplete checklists remain ungraded.
 
 The review labels are rule-based: reject for score below 65, a hard blocker,
 market or catalyst FAIL, or proposed R:R below 1.5; log-open review requires

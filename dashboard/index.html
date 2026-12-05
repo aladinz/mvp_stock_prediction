@@ -21,7 +21,7 @@
   <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Stock Prediction Engine</title>
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
   <style>
     /* ── FORCED OVERRIDES – bypasses CSS cache ── */
     .panel {
@@ -265,16 +265,20 @@
     </section>
 
     <section class="section" aria-label="Trade validation">
-      <div class="panel analysis-panel">
+      <div class="panel analysis-panel validation-panel">
         <div class="analysis-heading"><div><span class="analysis-kicker">10-filter risk review</span>
           <h2 class="panel__title">Institutional-Style Trade Validation</h2></div><span class="analysis-tag">Rule-based · local inputs</span></div>
-        <p class="analysis-description">Review a proposed trade for the selected ticker. Confirm inputs independently; incomplete checklists remain ungraded. This does not execute or log a trade.</p>
-        <p class="analysis-description">Suggested levels are illustrative ATR calculations, not AI-generated advice. Confirm prices, pattern, earnings and catalysts independently. Yahoo receives public symbols only; account values and trade inputs stay local and are not saved.</p>
-        <p id="validationCandidate" class="validation-candidate">Select or analyze a ticker first.</p>
-        <p id="validationSuggestions" class="analysis-description">Select a ticker for available suggestions.</p>
-        <p id="validationBreadth" class="analysis-description" role="status">S&amp;P 500 proxy breadth will load after a ticker is selected.</p>
-        <button id="refreshValidationBreadth" class="btn btn--ghost" type="button" disabled>Retry breadth</button>
-        <form id="validationForm" class="holding-form">
+        <p class="validation-intro">Review the setup, check the risks, and make an informed decision. Incomplete reviews remain ungraded.</p>
+        <div class="validation-context">
+          <div class="validation-context__heading"><span class="validation-context__label">SELECTED SETUP</span><strong id="validationCandidate">Select or analyze a ticker first.</strong></div>
+          <p id="validationSuggestions">Select a ticker for available suggestions.</p>
+          <div class="validation-context__breadth"><p id="validationBreadth" role="status">S&amp;P 500 proxy breadth will load after a ticker is selected.</p>
+            <button id="refreshValidationBreadth" class="btn btn--ghost" type="button" disabled>Retry breadth</button></div>
+        </div>
+        <form id="validationForm" class="validation-form">
+          <fieldset class="validation-group"><legend><span>01</span> Trade plan</legend>
+          <p>Review the illustrative levels and enter your position size.</p>
+          <div class="holding-form validation-grid">
           <label>Direction <select name="side"><option value="">Select</option><option value="LONG">Long</option><option value="SHORT">Short</option></select></label>
           <label>Sector / industry proxy <select name="sector_proxy"><option value="">Select</option><option value="XLK">Technology (XLK)</option><option value="XLV">Healthcare (XLV)</option><option value="XLF">Financials (XLF)</option><option value="XLI">Industrials (XLI)</option><option value="XLE">Energy (XLE)</option><option value="XLY">Consumer discretionary (XLY)</option><option value="XLP">Consumer staples (XLP)</option><option value="XLU">Utilities (XLU)</option><option value="XLRE">Real estate (XLRE)</option><option value="XLC">Communication services (XLC)</option><option value="XLB">Materials (XLB)</option><option value="SMH">Semiconductors industry (SMH)</option></select></label>
           <label>Entry price <input name="entry" type="number" min="0" step="any"></label>
@@ -283,14 +287,23 @@
           <label>Realized exit (optional) <input name="exit" type="number" min="0" step="any"></label>
           <label>Shares <input name="shares" type="number" min="0" step="any"></label>
           <label>Account equity <input name="account_equity" type="number" min="0" step="any"></label>
+          </div></fieldset>
+          <fieldset class="validation-group"><legend><span>02</span> Market &amp; confirmations</legend>
+          <p>Verify the pattern, event timing and stop structure before reviewing.</p>
+          <div class="holding-form validation-grid">
           <label>S&amp;P 500 proxy breadth % above 50 SMA <input name="breadth_percent" type="number" min="0" max="100" step="any" placeholder="Auto, or enter verified value"></label>
           <label>VIX threshold (editable) <input name="vix_threshold" type="number" min="0" step="any" value="22"></label>
           <label>Chart pattern (confirm) <select name="pattern"><option value="">Select after review</option><option>High Tight Flag</option><option>Cup and Handle</option><option>Bull Flag</option><option>Ascending Triangle</option><option>Flat Base</option><option>Pullback to Support</option><option>Breakout</option><option>Trend Continuation</option><option>Consolidation</option><option>Unconfirmed or messy base</option></select></label>
           <label>Stop structure confirmed? <select name="structure_confirmed"><option value="">Select</option><option value="true">Yes</option><option value="false">No</option></select></label>
           <label>Catalysts verified? <select name="catalyst_confirmed"><option value="">Select</option><option value="true">Yes</option><option value="false">No</option></select></label>
-          <label>Earnings information <select name="earnings_state"><option value="">Unknown</option><option value="days">Days until earnings</option><option value="none">Verified no upcoming earnings</option></select></label>
-          <label>Days until earnings from today (calendar) <input name="earnings_days" type="number" min="0" step="1" placeholder="If known"></label>
+          <div class="validation-earnings"><label for="validationEarningsState">Earnings information</label>
+            <select id="validationEarningsState" name="earnings_state"><option value="">Unknown</option><option id="validationEarningsReported" value="days" hidden disabled>Reported earnings</option><option value="manual">Enter days manually</option><option value="none">Verified no upcoming earnings</option></select>
+            <div id="validationEarningsManual" hidden><label for="validationEarningsDays">Calendar days from today</label><input id="validationEarningsDays" name="earnings_days" type="number" min="0" step="1" placeholder="Days until earnings"></div>
+          </div>
+          </div></fieldset>
+          <div class="validation-form__action"><p>ATR levels and pattern hints are not AI-generated advice. Verify earnings and catalysts independently. Yahoo receives public symbols only; account inputs stay local and are not saved.</p>
           <button id="validateTradeButton" class="btn analysis-button" type="submit" disabled>Review trade</button>
+          </div>
         </form>
         <div id="validationResult" class="analysis-content" role="status" aria-live="polite">Enter the trade details to review the checklist.</div>
       </div>
@@ -674,7 +687,7 @@
 
   <script src="app.js?v=batch-history-1"></script>
   <script src="trader.js?v=7"></script>
-  <script src="validation.js?v=2"></script>
+  <script src="validation.js?v=3"></script>
   <script src="opportunities.js?v=6"></script>
 </body>
 </html>

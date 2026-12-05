@@ -13,6 +13,8 @@ const validationResult = document.getElementById("validationResult");
 const validationButton = document.getElementById("validateTradeButton");
 const breadthStatus = document.getElementById("validationBreadth");
 const breadthButton = document.getElementById("refreshValidationBreadth");
+const earningsReported = document.getElementById("validationEarningsReported");
+const earningsManual = document.getElementById("validationEarningsManual");
 const validationField = name => validationForm.elements.namedItem(name);
 const sectorProxies = {
   "Technology": "XLK", "Healthcare": "XLV", "Financial Services": "XLF",
@@ -29,6 +31,12 @@ function earningsDaysFromToday(date) {
   const eventDate = Date.parse(`${date}T00:00:00Z`);
   const days = (eventDate - today) / 86400000;
   return Number.isInteger(days) && days >= 0 ? days : null;
+}
+
+function updateReportedEarnings(days) {
+  earningsReported.hidden = days === null;
+  earningsReported.disabled = days === null;
+  earningsReported.textContent = days === null ? "Reported earnings" : `${days} days · Yahoo reported`;
 }
 
 async function loadValidationBreadth(candidate, key, retry = false) {
@@ -65,6 +73,8 @@ function clearTradeValidation() {
   validationCandidateKey = null;
   validationRequest++;
   validationForm.reset();
+  updateReportedEarnings(null);
+  earningsManual.hidden = true;
   breadthEdited = false;
   suggestedLevels = null;
   suggestedEarningsDate = null;
@@ -83,6 +93,8 @@ function updateTradeValidationCandidate(candidate) {
   validationCandidateKey = key;
   validationRequest++;
   validationForm.reset();
+  updateReportedEarnings(null);
+  earningsManual.hidden = true;
   breadthEdited = false;
   suggestedLevels = null;
   suggestedEarningsDate = null;
@@ -103,6 +115,7 @@ function updateTradeValidationCandidate(candidate) {
   if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
     const days = earningsDaysFromToday(date);
     if (days !== null) {
+      updateReportedEarnings(days);
       validationField("earnings_state").value = "days";
       validationField("earnings_days").value = String(days);
       suggestedEarningsDate = date;
@@ -125,8 +138,16 @@ function updateTradeValidationCandidate(candidate) {
 validationForm.addEventListener("input", event => {
   if (event.target.name === "breadth_percent") breadthEdited = true;
   if (event.target.name === "earnings_state" || event.target.name === "earnings_days") earningsEdited = true;
-  if (event.target.name === "earnings_state" && event.target.value !== "days") {
-    validationField("earnings_days").value = "";
+  if (event.target.name === "earnings_state") {
+    earningsManual.hidden = event.target.value !== "manual";
+    if (event.target.value === "days" && suggestedEarningsDate) {
+      const days = earningsDaysFromToday(suggestedEarningsDate);
+      updateReportedEarnings(days);
+      validationField("earnings_days").value = days === null ? "" : String(days);
+      earningsEdited = false;
+    } else if (event.target.value !== "manual") {
+      validationField("earnings_days").value = "";
+    }
   }
   if (event.target.name === "side" && event.target.value !== "LONG" && suggestedLevels) {
     for (const [field, value] of Object.entries(suggestedLevels)) {
@@ -147,6 +168,7 @@ validationForm.addEventListener("submit", async event => {
   if (!activeCandidate || !validationCandidateKey || validationPending) return;
   if (suggestedEarningsDate && !earningsEdited) {
     const days = earningsDaysFromToday(suggestedEarningsDate);
+    updateReportedEarnings(days);
     validationField("earnings_state").value = days === null ? "" : "days";
     validationField("earnings_days").value = days === null ? "" : String(days);
   }
@@ -158,7 +180,8 @@ validationForm.addEventListener("submit", async event => {
   const inputs = {
     side: value("side"), sector_proxy: value("sector_proxy"), pattern: value("pattern"),
     catalyst_confirmed: boolean("catalyst_confirmed"), structure_confirmed: boolean("structure_confirmed"),
-    earnings_state: value("earnings_state"), earnings_days: number("earnings_days"),
+    earnings_state: value("earnings_state") === "manual" ? "days" : value("earnings_state"),
+    earnings_days: number("earnings_days"),
     breadth_percent: number("breadth_percent"), vix_threshold: number("vix_threshold"),
     entry: number("entry"), stop: number("stop"), target: number("target"),
     exit: number("exit"), shares: number("shares"), account_equity: number("account_equity"),
@@ -173,25 +196,7 @@ validationForm.addEventListener("submit", async event => {
         market_snapshot: activeCandidate.market.snapshot_id, inputs }),
     });
     if (requestId !== validationRequest) return;
-    const summary = result.overall_score === null ?
-      `Incomplete · ${result.completed_filters}/${result.total_filters} filters scored · No grade or decision` :
-      `${result.recommendation} · ${result.overall_score}/100 · Grade ${result.grade} · ${result.raw_score}/135 raw points`;
-    const lines = [
-      result.confluence_score === null ? "Confluence unavailable." :
-        `Technical confluence: ${result.confluence_score}/100 (heuristic; not a calibrated probability).`,
-      `Strengths: ${result.strengths.join(", ") || "None identified"}.`,
-      `Risks or missing data: ${result.risks.join(", ") || "None identified"}.`,
-      result.hard_blockers.length ? `Hard blockers: ${result.hard_blockers.join(", ")}.` : "",
-      result.missing_inputs.length ? `Still required: ${result.missing_inputs.join(", ")}.` : "",
-      `Prices as of ${result.as_of}; latest daily bars may be incomplete. Results are review labels, not advice or orders.`,
-    ].filter(Boolean);
-    validationResult.innerHTML = `<div class="insight-header"><strong class="insight-title">${v3Text(summary)}</strong></div>` +
-      lines.map(line => `<div class="insight-note">${v3Text(line)}</div>`).join("") +
-      `<div class="validation-results">${result.filters.map(item =>
-        `<div class="validation-filter"><strong>${v3Text(item.name)}</strong>` +
-        `<span class="validation-filter__status validation-filter__status--${item.status.toLowerCase()}">` +
-        `${v3Text(item.status)} · ${item.points === null ? "—" : item.points}/${item.maximum}</span>` +
-        `<span class="validation-filter__reason">${v3Text(item.reason)}</span></div>`).join("")}</div>`;
+    validationResult.innerHTML = renderValidationResult(result);
   } catch (error) {
     if (requestId === validationRequest) validationResult.textContent = `Trade validation unavailable: ${error.message}`;
   } finally {
@@ -199,3 +204,53 @@ validationForm.addEventListener("submit", async event => {
     validationButton.disabled = !validationCandidateKey;
   }
 });
+
+function renderValidationResult(result) {
+  const incomplete = result.overall_score === null;
+  if (!incomplete && !["REJECT TRADE", "SAVE PENDING", "LOG OPEN TRADE"].includes(result.recommendation)) {
+    throw new Error("Invalid trade decision returned.");
+  }
+  const verdict = incomplete ? "Incomplete" : result.recommendation === "REJECT TRADE" ? "Rejected" :
+    result.recommendation === "SAVE PENDING" ? "Pending review" : "Review to log";
+  const recommendation = incomplete ? "NO DECISION" : result.recommendation;
+  const tone = incomplete ? "incomplete" : result.recommendation === "REJECT TRADE" ? "reject" :
+    result.recommendation === "SAVE PENDING" ? "pending" : "review";
+  const metric = (label, value, detail) =>
+    `<div class="validation-metric"><span>${v3Text(label)}</span><strong>${v3Text(value)}</strong>` +
+    `<small>${v3Text(detail)}</small></div>`;
+  const items = (names, empty) => names.length ? `<ol>${names.map(name => {
+    const filter = result.filters.find(item => item.name === name);
+    return `<li><strong>${v3Text(name)}</strong>${filter ? `<span>${v3Text(filter.reason)}</span>` : ""}</li>`;
+  }).join("")}</ol>` : `<p>${v3Text(empty)}</p>`;
+  const missing = result.missing_inputs.length ? `Still required: ${result.missing_inputs.join(", ")}.` : "";
+  const blockers = result.hard_blockers.length ? `Hard blockers: ${result.hard_blockers.join(", ")}.` : "";
+  const detail = incomplete ? "Complete the missing inputs before a grade or decision can be issued." :
+    "Rule-based review only. No order is placed and nothing is logged.";
+  return `<div class="validation-report">` +
+    `<div class="validation-report__heading"><div><span class="analysis-kicker">10-filter checklist</span>` +
+    `<h3>Checklist Validation &amp; Score</h3></div><span>${result.completed_filters}/${result.total_filters} filters scored</span></div>` +
+    `<div class="validation-results">${result.filters.map(item => {
+      const status = ["PASS", "WARN", "FAIL", "UNAVAILABLE"].includes(item.status) ? item.status.toLowerCase() : "unavailable";
+      return `<div class="validation-filter"><strong>${v3Text(item.name)}</strong>` +
+        `<span class="validation-filter__status validation-filter__status--${status}">` +
+        `${v3Text(item.status)} · ${item.points === null ? "—" : v3Text(item.points)}/${v3Text(item.maximum)}</span>` +
+        `<span class="validation-filter__reason">${v3Text(item.reason)}</span></div>`;
+    }).join("")}</div>` +
+    `<section class="validation-verdict" aria-label="Institutional trade verdict">` +
+    `<div class="validation-verdict__heading"><div><span class="analysis-kicker">Decision overview</span>` +
+    `<h3>Institutional Trade Verdict</h3></div><span class="validation-verdict__badge validation-verdict__badge--${tone}">${v3Text(verdict)}</span></div>` +
+    `<div class="validation-metrics">` +
+    metric("Overall score", incomplete ? "—" : `${result.overall_score} / 100`, incomplete ? "Ungraded" : `${result.raw_score} / 135 raw points`) +
+    metric("Letter grade", result.grade ?? "—", incomplete ? "Incomplete review" : "Rule-based grade") +
+    metric("Technical confluence", result.confluence_score === null ? "—" : `${result.confluence_score} / 100`, "Heuristic, not probability") +
+    metric("Trade status", verdict, `${result.completed_filters} / ${result.total_filters} filters scored`) +
+    `</div><div class="validation-findings"><div class="validation-findings__card validation-findings__card--strength"><h4>Top 3 strengths</h4>` +
+    items(result.strengths, "No strengths identified.") + `</div><div class="validation-findings__card validation-findings__card--risk"><h4>Top 3 risks &amp; missing data</h4>` +
+    items(result.risks, "No flagged risks.") + `</div></div>` +
+    (blockers ? `<p class="validation-alert">${v3Text(blockers)}</p>` : "") +
+    (missing ? `<p class="validation-alert">${v3Text(missing)}</p>` : "") +
+    `<div class="validation-recommendation validation-recommendation--${tone}"><div><span>Trade decision engine</span>` +
+    `<p>${v3Text(detail)}</p></div><strong>${v3Text(recommendation)}</strong></div>` +
+    `<p class="validation-verdict__note">Prices as of ${v3Text(result.as_of)}; latest daily bars may be incomplete. Verify all inputs independently.</p>` +
+    `</section></div>`;
+}
