@@ -49,7 +49,90 @@ const state = {
 
 let forecastQueue = Promise.resolve();
 let watchlistRun = null;
+let watchlistRefreshRequested = false;
 let watchlistTickers = null;
+let sentimentQueue = Promise.resolve();
+let sentimentWatchlistRun = null;
+let recentSentiment = {};
+
+function requestSentiment(ticker) {
+  const task = sentimentQueue.then(async () => {
+    const response = await fetch("./api/sentiment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticker }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `News request failed (${response.status}).`);
+    return data;
+  });
+  sentimentQueue = task.catch(() => {});
+  return task;
+}
+
+function formatNewsTime(iso) {
+  return new Date(iso).toLocaleString();
+}
+
+function describeSentiment(data) {
+  return `${data.ticker}: ${data.sentiment} tone (${data.score.toFixed(3)}, ` +
+    `${data.headline_count} headlines in ${data.window_days} calendar days). ` +
+    `Latest published ${formatNewsTime(data.latest_published)} (local time).`;
+}
+
+async function lookupSentiment(ticker) {
+  const result = document.getElementById("sentimentResult");
+  result.textContent = `Checking news for ${ticker}…`;
+  try {
+    result.textContent = describeSentiment(await requestSentiment(ticker));
+  } catch (error) {
+    result.textContent = `Could not check news for ${ticker}: ${error.message}`;
+  }
+}
+
+document.getElementById("sentimentForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const ticker = document.getElementById("sentimentTicker").value.trim().toUpperCase();
+  const button = event.currentTarget.querySelector("button");
+  button.disabled = true;
+  try {
+    await lookupSentiment(ticker);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+async function updateSentimentWatchlist(tickers) {
+  if (sentimentWatchlistRun) {
+    await sentimentWatchlistRun;
+    return updateSentimentWatchlist(tickers);
+  }
+  sentimentWatchlistRun = (async () => {
+    recentSentiment = {};
+    renderSentimentHeatmap();
+    const status = document.getElementById("sentimentStatus");
+    const failed = [];
+    for (let i = 0; i < tickers.length; i++) {
+      const ticker = tickers[i];
+      status.textContent = `Checking news for ${ticker} (${i + 1}/${tickers.length})…`;
+      try {
+        recentSentiment[ticker] = { data: await requestSentiment(ticker) };
+      } catch (error) {
+        recentSentiment[ticker] = { error: error.message };
+        failed.push(`${ticker}: ${error.message}`);
+      }
+      renderSentimentHeatmap();
+    }
+    status.textContent = failed.length
+      ? `News check finished with errors: ${failed.join("; ")}`
+      : "Watchlist news checked. Select a ticker for details.";
+  })();
+  try {
+    await sentimentWatchlistRun;
+  } finally {
+    sentimentWatchlistRun = null;
+  }
+}
 
 function requestForecast(ticker) {
   const task = forecastQueue.then(async () => {
@@ -86,6 +169,7 @@ document.getElementById("forecastForm").addEventListener("submit", async event =
   const button = event.currentTarget.querySelector("button");
   button.disabled = true;
   result.textContent = `Calculating ${ticker}…`;
+  lookupSentiment(ticker);
   try {
     renderForecast(await requestForecast(ticker));
   } catch (error) {
@@ -96,7 +180,10 @@ document.getElementById("forecastForm").addEventListener("submit", async event =
 });
 
 async function updateWatchlist() {
-  if (watchlistRun) return watchlistRun;
+  if (watchlistRun) {
+    watchlistRefreshRequested = true;
+    return watchlistRun;
+  }
   watchlistRun = (async () => {
     const status = document.getElementById("watchlistStatus");
     const grid = document.getElementById("watchlistGrid");
@@ -107,6 +194,9 @@ async function updateWatchlist() {
       const data = await response.json();
       watchlistTickers = data.tickers;
       renderHeatmap();
+      renderSummaryCards();
+      renderSentimentTable();
+      updateSentimentWatchlist(watchlistTickers);
       const failed = [];
       for (let i = 0; i < watchlistTickers.length; i++) {
         const ticker = watchlistTickers[i];
@@ -135,13 +225,21 @@ async function updateWatchlist() {
     } catch (error) {
       watchlistTickers = null;
       status.textContent = `Watchlist unavailable: ${error.message}. Start the dashboard with python start_dashboard.py.`;
+      document.getElementById("sentimentStatus").textContent = `Watchlist unavailable: ${error.message}.`;
     }
     renderHeatmap();
+    renderSummaryCards();
+    renderSentimentHeatmap();
+    renderSentimentTable();
   })();
   try {
     await watchlistRun;
   } finally {
     watchlistRun = null;
+    if (watchlistRefreshRequested) {
+      watchlistRefreshRequested = false;
+      updateWatchlist();
+    }
   }
 }
 
@@ -301,15 +399,17 @@ function renderSummaryCards() {
   const mdd = back ? pct(back.max_drawdown, true) : "–";
 
   // KPI 5 – Sentiment bullish ratio
-  const sentRows = Object.values(state.sentimentByTicker);
+  const sentRows = (watchlistTickers || [])
+    .map(ticker => state.sentimentByTicker[ticker.toUpperCase()])
+    .filter(Boolean);
   const sentBull = sentRows.filter(r => (r.signal || "").toLowerCase().includes("buy")).length;
   const sentPct  = sentRows.length ? Math.round((sentBull / sentRows.length) * 100) : null;
   const sentCard = {
-    label: "Sentiment Bullish",
+    label: "Historical Sentiment Model",
     value: sentPct !== null ? sentPct + "%" : "–",
     sub:   sentRows.length
-      ? `${sentBull}/${sentRows.length} tickers bullish (news)`
-      : "No sentiment data yet",
+      ? `${sentBull}/${sentRows.length} saved watchlist signals were buy`
+      : "No saved sentiment-model data",
     cls:   sentPct !== null && sentPct >= 50 ? "card--accent-up" : sentPct !== null ? "card--accent-down" : "",
     stripe: sentPct !== null && sentPct >= 50 ? "card--stripe-green" : sentPct !== null ? "card--stripe-red" : "card--stripe-yellow",
     icon:  "🗞️",
@@ -1014,7 +1114,9 @@ function renderHeatmap() {
     const wrVal = wr ? toNum(wr.win_rate) : NaN;
     const wrStr = isNaN(wrVal) ? "" : (wrVal * 100).toFixed(0) + "% WR";
     // Sentiment overlay
-    const sent     = state.sentimentByTicker[(r.ticker || "").toUpperCase()];
+    const savedSent = state.sentimentByTicker[(r.ticker || "").toUpperCase()];
+    const sent = savedSent && savedSent.date && r.date &&
+      String(savedSent.date).slice(0, 10) === String(r.date).slice(0, 10) ? savedSent : null;
     const sentStr  = (sent && sent.signal) ? String(sent.signal).trim() : "";
     const sentLow  = sentStr.toLowerCase();
     const sentIsBuy  = sentLow.includes("buy");
@@ -1030,7 +1132,7 @@ function renderHeatmap() {
             ? `<span class="heat-tile__sent heat-tile__sent--disagree">📰 ${esc(sentStr)}</span>`
             : `<span class="heat-tile__sent">📰 ${esc(sentStr)}</span>`)
       : "";
-    return `<div class="heat-tile heat-tile--${isUp ? "up" : "down"}${modelsAgree ? " heat-tile--confirm" : ""}" title="Saved export: ${esc(r.date || "unknown date")} · Prob Up: ${isNaN(prob) ? "–" : (prob * 100).toFixed(0)}%${wrStr ? " · " + wrStr : ""}${sentStr ? " · Sentiment: " + esc(sentStr) : ""}">
+    return `<div class="heat-tile heat-tile--${isUp ? "up" : "down"}${modelsAgree ? " heat-tile--confirm" : ""}" title="Saved export: ${esc(r.date || "unknown date")} · Prob Up: ${isNaN(prob) ? "–" : (prob * 100).toFixed(0)}%${wrStr ? " · " + wrStr : ""}${sentStr ? " · Historical sentiment model: " + esc(sentStr) : ""}">
       <div class="heat-tile__ticker">${esc(r.ticker || "–")}</div>
       <div class="heat-tile__arrow">${isUp ? "▲" : "▼"}</div>
       <div class="heat-tile__prob-label">${isUp ? "PROB UP" : "PROB DOWN"}</div>
@@ -1048,53 +1150,30 @@ function renderHeatmap() {
 function renderSentimentHeatmap() {
   const grid = document.getElementById("sentimentHeatGrid");
   if (!grid) return;
-
-  // Show all active tickers; insert a no-data tile for any without sentiment
-  const activeTickers = new Set(state.predictions.map(r => (r.ticker || "").toUpperCase()));
-  const sentTickers   = Object.keys(state.sentimentByTicker);
-  // All tickers to display: union of sentiment data ∩ active universe
-  const allTickers = [...activeTickers].sort();
-  if (!allTickers.length && !sentTickers.length) {
-    grid.innerHTML = `<span style="color:var(--text-muted);font-size:13px;padding:8px 0">No sentiment data. Run: python -c "from sentiment_engine.pipeline import SentimentPipeline; SentimentPipeline().predict()"</span>`;
+  grid.innerHTML = "";
+  if (!watchlistTickers) {
+    grid.textContent = "Watchlist not loaded.";
     return;
   }
-
-  grid.innerHTML = allTickers.map(ticker => {
-    const r = state.sentimentByTicker[ticker];
-    if (!r) {
-      // Ticker is in price universe but has no sentiment data
-      return `<div class="heat-tile heat-tile--neutral sent-tile" title="No sentiment data for ${ticker}">
-        <div class="heat-tile__ticker">${esc(ticker)}</div>
-        <div class="heat-tile__arrow">📰</div>
-        <div class="heat-tile__prob">–</div>
-        <div class="heat-tile__sig"><span class="sig-label sig--watch">No data</span></div>
-      </div>`;
-    }
-    const signal  = r.signal || "Watch";
-    const prob    = toNum(r.prob_up);
-    const conf    = toNum(r.confidence);
-    const isUp    = (r.direction || "").toUpperCase() === "UP";
-    const isSell  = signal.toLowerCase().includes("sell");
-    const isBuy   = signal.toLowerCase().includes("buy");
-    const tileDir = isBuy ? "up" : isSell ? "down" : "neutral";
-    const vader   = state.sentimentSnapshot[ticker];
-    const vScore  = vader ? toNum(vader.vader_mean) : NaN;
-    const vBar    = isNaN(vScore) ? "" : `
-      <div class="sent-vader-bar">
-        <div class="sent-vader-fill" style="width:${Math.round(Math.abs(vScore) * 100)}%;background:${vScore >= 0 ? "#2dd4a0" : "#f06b6b"}"></div>
-      </div>`;
-    const sigCls  = isBuy   ? "sig--strong-buy"
-                  : isSell  ? "sig--strong-sell"
-                  : "sig--watch";
-    return `<div class="heat-tile heat-tile--${isBuy ? "up" : isSell ? "down" : "neutral"} sent-tile"
-               title="News sentiment: ${esc(signal)} · Prob Up: ${isNaN(prob) ? "–" : (prob*100).toFixed(0)+"%" } · Confidence: ${isNaN(conf) ? "–" : (conf*100).toFixed(0)+"%"} · VADER: ${isNaN(vScore) ? "–" : vScore.toFixed(3)}">
-      <div class="heat-tile__ticker">${esc(ticker)}</div>
-      <div class="heat-tile__arrow">${isBuy ? "📰▲" : isSell ? "📰▼" : "📰"}</div>
-      <div class="heat-tile__prob">${isNaN(prob) ? "–" : (prob*100).toFixed(0)+"%"}</div>
-      <div class="heat-tile__sig"><span class="sig-label ${sigCls}">${esc(signal)}</span></div>
-      ${vBar}
-    </div>`;
-  }).join("");
+  watchlistTickers.forEach(ticker => {
+    const entry = recentSentiment[ticker];
+    const data = entry && entry.data;
+    const direction = !data ? "neutral" : data.sentiment === "positive" ? "up" :
+      data.sentiment === "negative" ? "down" : "neutral";
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = `heat-tile heat-tile--${direction} sent-tile`;
+    tile.title = data ? describeSentiment(data) : entry ? entry.error : "Waiting for news";
+    tile.innerHTML = `<div class="heat-tile__ticker">${esc(ticker)}</div>` +
+      `<div class="heat-tile__arrow">📰</div>` +
+      `<div class="heat-tile__prob">${data ? data.score.toFixed(3) : "–"}</div>` +
+      `<div class="heat-tile__sig">${data ? esc(data.sentiment) : entry ? "Unavailable" : "Waiting"}</div>` +
+      `<div class="heat-tile__sig">${data ? `${data.headline_count} headlines` : ""}</div>`;
+    if (data) tile.addEventListener("click", () => {
+      document.getElementById("sentimentResult").textContent = describeSentiment(data);
+    });
+    grid.appendChild(tile);
+  });
 }
 
 /* ============================================================================
@@ -1107,9 +1186,9 @@ function renderSentimentTable() {
   const badge = document.getElementById("sentimentCount");
 
   // Only show rows for tickers present in the current price-model universe
-  const activeTickers = new Set(state.predictions.map(r => (r.ticker || "").toUpperCase()));
+  const activeTickers = new Set((watchlistTickers || []).map(t => t.toUpperCase()));
   const rows = [...state.sentimentPredictions]
-    .filter(r => activeTickers.size === 0 || activeTickers.has((r.ticker || "").toUpperCase()))
+    .filter(r => activeTickers.has((r.ticker || "").toUpperCase()))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   // Tickers in active universe with no sentiment rows at all
@@ -1117,16 +1196,16 @@ function renderSentimentTable() {
   const missingTickers  = [...activeTickers].filter(t => !tickersWithData.has(t)).sort();
 
   if (!rows.length && !missingTickers.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="table__empty">No sentiment predictions found. Run the sentiment pipeline to generate data.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="table__empty">Watchlist not loaded or no saved sentiment-model predictions.</td></tr>`;
     if (badge) badge.textContent = "No data";
     return;
   }
 
-  if (badge) badge.textContent = `${rows.length} prediction${rows.length !== 1 ? "s" : ""}`;
+  if (badge) badge.textContent = `${rows.length} saved prediction${rows.length !== 1 ? "s" : ""}`;
 
   const noDataRows = missingTickers.map(t => `<tr>
     <td><span class="ticker-chip">${esc(t)}</span></td>
-    <td class="mono" colspan="7" style="color:var(--text-muted);font-style:italic">No news headlines available — add headlines to data/news/ and re-run.</td>
+    <td class="mono" colspan="7" style="color:var(--text-muted);font-style:italic">No saved one-day model prediction for this ticker.</td>
   </tr>`).join("");
 
   tbody.innerHTML = rows.map(r => {

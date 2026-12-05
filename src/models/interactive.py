@@ -1,6 +1,5 @@
 """On-demand, ticker-specific directional forecasts."""
 
-import re
 from datetime import date, timedelta
 
 import numpy as np
@@ -9,16 +8,14 @@ import pandas as pd
 from src.features.engineer import FeatureEngineer
 from src.ingestion.fetcher import DataFetcher
 from src.models.trainer import ModelTrainer
+from shared.validation import normalize_yahoo_ticker
 
 HORIZONS = (1, 5, 10, 21)
-_TICKER = re.compile(r"^[A-Z0-9^][A-Z0-9.^=-]{0,19}$")
 
 
 def forecast_ticker(ticker: str, config: dict) -> dict:
     """Fetch history and train one model per horizon without changing the watchlist."""
-    ticker = ticker.strip().upper()
-    if not _TICKER.fullmatch(ticker):
-        raise ValueError("Enter a valid Yahoo Finance ticker symbol.")
+    ticker = normalize_yahoo_ticker(ticker)
 
     today = date.today()
     fetcher = DataFetcher(config["data"]["raw_path"])

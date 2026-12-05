@@ -9,6 +9,8 @@ defensive-programming utilities.
 
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 
@@ -60,6 +62,14 @@ def assert_no_future_leakage(
 
 
 # ── Value guards ──────────────────────────────────────────────────────────────
+
+def normalize_yahoo_ticker(ticker: str) -> str:
+    """Normalize and validate a Yahoo Finance symbol."""
+    ticker = ticker.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9^][A-Z0-9.^=-]{0,19}", ticker):
+        raise ValueError("Enter a valid Yahoo Finance ticker symbol.")
+    return ticker
+
 
 def clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
     """Return *value* clamped to [lo, hi]."""

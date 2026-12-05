@@ -201,9 +201,9 @@ are open. Forecasts are not financial advice.
 The older batch CSV predictions shown below the interactive panel are separate:
 they are filtered to the saved watchlist and labelled with their export date.
 Changing the list does not regenerate them; `python main.py predict` or the
-scheduler does that. Metrics, backtests and sentiment panels likewise show
-their own saved exports and may be stale. Interactive forecasts do not modify
-those files or the saved ticker list.
+scheduler does that. Metrics, backtests and the historical sentiment-model
+table likewise show their own saved exports and may be stale. Interactive
+forecasts do not modify those files or the saved ticker list.
 
 Training exports evaluation metrics to `dashboard/data/metrics.csv`, and
 prediction exports price predictions to `dashboard/data/predictions.csv`.
@@ -212,6 +212,20 @@ CSVs from `dashboard/data/`; these require their corresponding data-producing
 workflows and may not be updated by the main price pipeline.
 
 ### News sentiment
+
+The dashboard automatically fetches up to 25 Yahoo Finance headlines per
+watchlist ticker, keeping only timestamped headlines from the previous seven
+calendar days. Enter any supported ticker in the news panel (or the forecast
+form) to check it without editing the watchlist. Click a news tile to see the
+latest publication time and headline count. The mean VADER compound score
+describes headline tone, not a directional forecast or probability; Yahoo's
+feed can contain indirectly related articles. Missing or unavailable news is
+reported rather than replaced with old results. Refresh repeats the lookup.
+
+The separate historical one-day sentiment-model table displays saved CSV
+predictions for the current watchlist. Its reported target date is a calendar
+day estimate, not a trading calendar. It does not use the recent Yahoo news
+lookup or automatically train a multi-horizon sentiment model.
 
 Put headline CSV files in `data/news/` with at least `date`, `ticker`, and
 `headline` columns. Sentiment training also requires price data in `data/raw/`;

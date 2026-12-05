@@ -12,6 +12,7 @@ import webbrowser
 ROOT = Path(__file__).resolve().parent
 logger = logging.getLogger(__name__)
 _forecast_lock = threading.Lock()
+_sentiment_lock = threading.Lock()
 
 
 class DashboardHandler(http.server.SimpleHTTPRequestHandler):
@@ -40,14 +41,14 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path != "/api/forecast":
+        if self.path not in ("/api/forecast", "/api/sentiment"):
             self.send_error(404)
             return
         expected_host = f"127.0.0.1:{self.server.server_port}"
         if (self.headers.get("Host") != expected_host
                 or self.headers.get("Origin") != f"http://{expected_host}"
                 or self.headers.get_content_type() != "application/json"):
-            self._json(403, {"error": "Forecast requests must come from this dashboard."})
+            self._json(403, {"error": "Requests must come from this dashboard."})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -61,24 +62,33 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
             self._json(400, {"error": str(exc)})
             return
 
-        if not _forecast_lock.acquire(blocking=False):
-            self._json(429, {"error": "Another forecast is running; please try again."})
+        lock = _forecast_lock if self.path == "/api/forecast" else _sentiment_lock
+        if not lock.acquire(blocking=False):
+            self._json(429, {"error": "Another request is running; please try again."})
             return
         try:
-            from src.models.interactive import forecast_ticker
-            from src.pipeline.runner import load_config
+            if self.path == "/api/forecast":
+                from src.models.interactive import forecast_ticker
+                from src.pipeline.runner import load_config
 
-            config = load_config(str(ROOT / "config" / "settings.yaml"))
-            config["data"]["raw_path"] = str(ROOT / config["data"]["raw_path"])
-            config["model"]["model_path"] = str(ROOT / config["model"]["model_path"])
-            self._json(200, forecast_ticker(ticker, config))
+                config = load_config(str(ROOT / "config" / "settings.yaml"))
+                config["data"]["raw_path"] = str(ROOT / config["data"]["raw_path"])
+                config["model"]["model_path"] = str(ROOT / config["model"]["model_path"])
+                self._json(200, forecast_ticker(ticker, config))
+            else:
+                from sentiment_engine.interactive import recent_sentiment
+
+                self._json(200, recent_sentiment(ticker))
         except ValueError as exc:
             self._json(400, {"error": str(exc)})
+        except RuntimeError as exc:
+            logger.warning("Dashboard request failed for %s: %s", ticker, exc)
+            self._json(503, {"error": str(exc)})
         except Exception:
-            logger.exception("Forecast failed for %s", ticker)
-            self._json(500, {"error": "Forecast failed; see the dashboard server log."})
+            logger.exception("Dashboard request failed for %s", ticker)
+            self._json(500, {"error": "Request failed; see the dashboard server log."})
         finally:
-            _forecast_lock.release()
+            lock.release()
 
 
 def main() -> None:

@@ -212,7 +212,7 @@
         <span class="section-label__text">Saved CSV predictions (historical)</span>
       </div>
       <div style="font-size:11px;color:rgba(255,255,255,0.38);margin:-4px 0 10px;padding:6px 10px;background:rgba(255,255,255,0.04);border-radius:6px;border-left:3px solid rgba(245,200,66,0.45);">
-        Historical batch export, not the live watchlist above. Other metrics and sentiment panels also use their own saved exports and may be outdated. Each tile shows the model score for its indicated direction, not a price return.
+        Historical batch export, not the live watchlist above. Metrics and the historical sentiment-model table also use saved exports and may be outdated. Each tile shows the model score for its indicated direction, not a price return.
       </div>
       <p id="exportStatus" style="font-size:12px;color:var(--text-muted)"></p>
       <div class="heat-grid" id="heatmapGrid"></div>
@@ -228,24 +228,36 @@
           </div>
         </div>
 
-        <!-- Sentiment conviction heatmap -->
+        <p style="font-size:12px;color:var(--text-muted)">
+          Up to 25 Yahoo Finance headlines from the past 7 calendar days, scored with VADER.
+          Scores range from −1 to +1 and describe headline tone, not a price prediction
+          or probability. Yahoo's feed may include indirectly related stories.
+        </p>
+        <form id="sentimentForm" style="display:flex;gap:8px;flex-wrap:wrap">
+          <label for="sentimentTicker">Yahoo Finance ticker</label>
+          <input id="sentimentTicker" type="text" maxlength="20" required
+                 autocomplete="off" placeholder="e.g. AAPL or BRK-B" />
+          <button class="btn btn--ghost" type="submit">Check news</button>
+        </form>
+        <p id="sentimentResult" role="status" aria-live="polite">Enter a ticker to check its recent news.</p>
         <div class="section-label" style="margin:0 0 10px">
           <span class="section-label__icon">🧠</span>
-          <span class="section-label__text">Latest Sentiment Signal per Ticker</span>
+          <span class="section-label__text">Recent watchlist headline sentiment</span>
         </div>
+        <p id="sentimentStatus" role="status" aria-live="polite">Loading watchlist…</p>
         <div class="heat-grid" id="sentimentHeatGrid"></div>
         <div class="sent-legend">
-          <span><span class="sent-legend-dot" style="background:#2dd4a0"></span>Buy / Strong Buy</span>
-          <span><span class="sent-legend-dot" style="background:#f5c842"></span>Watch</span>
-          <span><span class="sent-legend-dot" style="background:#f06b6b"></span>Sell / Strong Sell</span>
-          <span style="margin-left:auto;color:#2dd4a0;">&#9671; Glowing border = price &amp; sentiment agree</span>
+          <span><span class="sent-legend-dot" style="background:#2dd4a0"></span>Positive tone</span>
+          <span><span class="sent-legend-dot" style="background:#f5c842"></span>Neutral tone</span>
+          <span><span class="sent-legend-dot" style="background:#f06b6b"></span>Negative tone</span>
         </div>
 
         <!-- Sentiment predictions history table -->
         <div class="section-label" style="margin:22px 0 10px">
           <span class="section-label__icon">&#128197;</span>
-          <span class="section-label__text">Sentiment Prediction History</span>
+          <span class="section-label__text">Historical one-day sentiment-model export</span>
         </div>
+        <p style="font-size:12px;color:var(--text-muted)">Saved CSV results are separate from the recent headline scores above and may be stale. The reported target date is a calendar-day estimate, not a verified trading date.</p>
         <div class="table-wrap" role="region" aria-label="Sentiment predictions table" tabindex="0">
           <table class="table" id="sentimentTable">
             <thead>
@@ -419,6 +431,6 @@
   <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
-  <script src="app.js?v=interactive-1"></script>
+  <script src="app.js?v=sentiment-2"></script>
 </body>
 </html>
