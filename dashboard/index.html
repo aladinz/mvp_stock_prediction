@@ -19,7 +19,6 @@
     predictions.csv              – next-day directional predictions per ticker
     metrics.csv                  – model evaluation history (accuracy, AUC-ROC, etc.)
     backtest.csv                 – backtest performance summary over time
-    equity_curve.csv             – time-series equity curve for the line chart
     ticker_winrate.csv           – per-ticker historical win rate
     sentiment_predictions.csv   – news-sentiment directional predictions
     sentiment_feature_snapshot.csv – latest VADER/FinBERT features per ticker
@@ -264,24 +263,6 @@
       </div>
     </section>
 
-    <!-- Equity chart ───────────────────────────────────────────────────────── -->
-    <section class="section" aria-label="Equity curve">
-      <div class="panel">
-        <div class="panel__head">
-        <h2 class="panel__title"><span class="panel__title-icon">📈</span>Equity Curve</h2>
-          <span class="panel__badge" id="equityBadge"></span>
-        </div>
-        <div class="chart-wrap">
-          <canvas id="equityChart" role="img" aria-label="Strategy vs buy-and-hold equity curve"></canvas>
-          <div class="chart-empty hidden" id="equityEmpty">No equity curve data available yet.</div>
-        </div>
-        <div class="chart-legend">
-          <span class="legend-item"><span class="legend-dot legend-dot--strategy"></span><span>Strategy</span></span>
-          <span class="legend-item"><span class="legend-dot legend-dot--benchmark"></span><span>Buy &amp; Hold</span></span>
-        </div>
-      </div>
-    </section>
-
     <!-- Predictions table ──────────────────────────────────────────────────── -->
     <section class="section" aria-label="Next-day predictions">
       <div class="panel">
@@ -456,6 +437,6 @@
   <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
-  <script src="app.js?v=evaluation-2"></script>
+  <script src="app.js?v=evaluation-3"></script>
 </body>
 </html>

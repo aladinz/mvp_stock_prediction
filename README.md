@@ -218,7 +218,7 @@ forecasts do not modify those files or the saved ticker list.
 
 Training exports evaluation metrics to `dashboard/data/metrics.csv`, and
 prediction exports price predictions to `dashboard/data/predictions.csv`.
-The dashboard also reads backtest, equity curve, ticker win-rate, and sentiment
+The dashboard also reads backtest, ticker win-rate, and sentiment
 CSVs from `dashboard/data/`; these require their corresponding data-producing
 workflows and may not be updated by the main price pipeline.
 

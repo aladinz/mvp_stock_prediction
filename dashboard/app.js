@@ -2,7 +2,6 @@
  * Stock Prediction Engine – Dashboard JavaScript
  * ================================================
  * Loads CSV data from ./data/ via fetch(), parses it, and renders:
- *   - Equity curve line chart (Canvas 2D)
  *   - Predictions table with sort / filter / search
  *   - Model performance metrics grid
  *   - Accuracy history bar chart (Canvas 2D)
@@ -24,7 +23,6 @@ const DATA = {
   predictions:         "./data/predictions.csv",
   metrics:             "./data/metrics.csv",
   backtest:            "./data/backtest.csv",
-  equity:              "./data/equity_curve.csv",
   tickerWinrate:       "./data/ticker_winrate.csv",
   sentimentPredictions:"./data/sentiment_predictions.csv",
   sentimentSnapshot:   "./data/sentiment_feature_snapshot.csv",
@@ -36,7 +34,6 @@ const state = {
   predictions: [],
   metrics:     [],
   backtest:    [],
-  equity:      [],
   tickerWinrate: {},  // { TICKER: { win_rate, wins, total_trades } }
   predsFiltered: [], // after search/filter
   sentimentPredictions: [],   // all rows from sentiment_predictions.csv
@@ -366,12 +363,11 @@ async function fetchCSV(url) {
 async function loadAll() {
   showToast("Refreshing data…", "info");
 
-  const [predictions, metrics, backtest, equity, tickerWinrate,
+  const [predictions, metrics, backtest, tickerWinrate,
          sentimentPredictions, sentimentSnapshot] = await Promise.all([
     fetchCSV(DATA.predictions),
     fetchCSV(DATA.metrics),
     fetchCSV(DATA.backtest),
-    fetchCSV(DATA.equity),
     fetchCSV(DATA.tickerWinrate),
     fetchCSV(DATA.sentimentPredictions),
     fetchCSV(DATA.sentimentSnapshot),
@@ -380,7 +376,6 @@ async function loadAll() {
   state.predictions = predictions;
   state.metrics     = metrics;
   state.backtest    = backtest;
-  state.equity      = equity;
 
   // Index win-rate rows by ticker for O(1) lookup
   state.tickerWinrate = {};
@@ -421,7 +416,6 @@ async function loadAll() {
 function renderAll() {
   renderHeatmap();
   renderSentimentHeatmap();
-  renderEquityChart();
   renderPredictionsTable();
   renderSentimentTable();
   renderMetricsGrid();
@@ -429,40 +423,6 @@ function renderAll() {
   renderBacktestStats();
   renderGauge();
   renderMetricsTable();
-}
-
-/* ============================================================================
-   EQUITY CURVE CHART
-   Draws a smooth line chart on the canvas using native Canvas 2D API.
-   ============================================================================ */
-
-function renderEquityChart() {
-  const canvas   = document.getElementById("equityChart");
-  const empty    = document.getElementById("equityEmpty");
-  const badge    = document.getElementById("equityBadge");
-  const equity   = state.equity;
-
-  if (!equity.length || !equity[0].strategy) {
-    canvas.classList.add("hidden");
-    empty.classList.remove("hidden");
-    return;
-  }
-
-  canvas.classList.remove("hidden");
-  empty.classList.add("hidden");
-
-  const strat = equity.map(r => toNum(r.strategy));
-  const bench = equity.map(r => toNum(r.benchmark));
-  const labels = equity.map(r => r.date);
-
-  const finalRet = strat.length ? ((strat[strat.length - 1] - 1) * 100).toFixed(1) : "0";
-  badge.textContent = `${parseFloat(finalRet) > 0 ? "+" : ""}${finalRet}% return`;
-  badge.className   = `panel__badge badge ${parseFloat(finalRet) >= 0 ? "badge--up" : "badge--down"}`;
-
-  drawLineChart(canvas, [
-    { data: strat, color: "#4f8ef7", fill: "rgba(79,142,247,0.08)", label: "Strategy" },
-    { data: bench, color: "#fbbf24", fill: null,                    label: "Buy & Hold", dash: [5,3] },
-  ], labels);
 }
 
 /* ============================================================================
@@ -774,103 +734,6 @@ function renderMetricsTable() {
    CANVAS CHART HELPERS
    Pure Canvas 2D – no external libraries.
    ============================================================================ */
-
-/**
- * drawLineChart(canvas, series, labels)
- * series: [{data:[], color, fill, label, dash?}]
- * labels: string[] (x-axis labels)
- */
-function drawLineChart(canvas, series, labels) {
-  const DPR = window.devicePixelRatio || 1;
-  // Size canvas to its CSS layout size × DPR for sharpness
-  const rect = canvas.getBoundingClientRect();
-  canvas.width  = rect.width  * DPR;
-  canvas.height = rect.height * DPR;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(DPR, DPR);
-
-  const W = rect.width, H = rect.height;
-  const PAD_L = 50, PAD_R = 20, PAD_T = 16, PAD_B = 36;
-  const chartW = W - PAD_L - PAD_R;
-  const chartH = H - PAD_T - PAD_B;
-
-  ctx.clearRect(0, 0, W, H);
-
-  // Compute global min/max across all series
-  const allVals = series.flatMap(s => s.data);
-  const minV = Math.min(...allVals), maxV = Math.max(...allVals);
-  const range = maxV - minV || 1;
-
-  const xPos = i => PAD_L + (i / Math.max(labels.length - 1, 1)) * chartW;
-  const yPos = v => PAD_T + chartH - ((v - minV) / range) * chartH;
-
-  // Grid lines
-  ctx.strokeStyle = "rgba(255,255,255,0.05)";
-  ctx.lineWidth = 1;
-  for (let g = 0; g <= 4; g++) {
-    const y = PAD_T + (g / 4) * chartH;
-    ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(PAD_L + chartW, y); ctx.stroke();
-    // Y-axis label
-    const val = maxV - (g / 4) * range;
-    ctx.fillStyle = "rgba(139,147,168,0.7)";
-    ctx.font = `10px var(--font, sans-serif)`;
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    ctx.fillText(val.toFixed(2) + "x", PAD_L - 6, y);
-  }
-
-  // X-axis labels (evenly spaced, up to 8 labels)
-  const step = Math.ceil(labels.length / 8);
-  ctx.fillStyle = "rgba(139,147,168,0.6)";
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  for (let i = 0; i < labels.length; i += step) {
-    const xx = xPos(i);
-    ctx.fillText(labels[i] ? labels[i].slice(5) : "", xx, PAD_T + chartH + 6);
-  }
-
-  // Draw each series
-  series.forEach(({ data, color, fill, dash }) => {
-    if (!data.length) return;
-
-    // Optional fill under curve
-    if (fill) {
-      ctx.beginPath();
-      ctx.moveTo(xPos(0), yPos(data[0]));
-      data.forEach((v, i) => ctx.lineTo(xPos(i), yPos(v)));
-      ctx.lineTo(xPos(data.length - 1), PAD_T + chartH);
-      ctx.lineTo(xPos(0), PAD_T + chartH);
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-    }
-
-    // Line
-    ctx.beginPath();
-    ctx.setLineDash(dash || []);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = color;
-    ctx.lineJoin = "round";
-    ctx.moveTo(xPos(0), yPos(data[0]));
-    data.forEach((v, i) => ctx.lineTo(xPos(i), yPos(v)));
-    ctx.stroke();
-    ctx.setLineDash([]);
-  });
-
-  // Baseline (y = 1.0) reference line
-  if (minV < 1.0 && maxV > 1.0) {
-    const y0 = yPos(1.0);
-    ctx.beginPath();
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
-    ctx.lineWidth = 1;
-    ctx.moveTo(PAD_L, y0);
-    ctx.lineTo(PAD_L + chartW, y0);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-}
 
 /**
  * drawBarChart(canvas, data, labels, color, baseline)
@@ -1260,7 +1123,6 @@ let _resizeTimer;
 window.addEventListener("resize", () => {
   clearTimeout(_resizeTimer);
   _resizeTimer = setTimeout(() => {
-    renderEquityChart();
     renderAccuracyChart();
     renderGauge();
   }, 150);
