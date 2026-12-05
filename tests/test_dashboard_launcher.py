@@ -49,7 +49,10 @@ def test_launcher_serves_dashboard_from_any_directory(monkeypatch, tmp_path, cap
 
 
 def test_forecast_api_requires_same_origin(monkeypatch, tmp_path):
+    from src.evaluation import interactive_history
+
     monkeypatch.setattr(interactive, "forecast_ticker", lambda ticker, config: {"ticker": ticker})
+    monkeypatch.setattr(interactive_history, "save_evaluation", lambda path, forecast: None)
     handler = start_dashboard.functools.partial(
         start_dashboard.DashboardHandler, directory=str(tmp_path)
     )
@@ -106,6 +109,48 @@ def test_sentiment_api_is_same_origin_and_reports_errors(monkeypatch, tmp_path):
         with pytest.raises(HTTPError) as error:
             urlopen(request("TEST", "http://example.com"), timeout=5)
         assert error.value.code == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_forecast_saves_history_and_history_api_filters(monkeypatch, tmp_path):
+    row = {
+        "trading_days": 5, "model": "LogisticRegression", "holdout_training_samples": 100,
+        "holdout_start": "2025-01-01", "holdout_end": "2026-01-01",
+        "holdout_outcome_end": "2026-01-08", "holdout_accuracy": 0.6,
+        "holdout_precision": 0.5, "holdout_recall": 0.7, "holdout_f1": 0.58,
+        "holdout_auc_roc": 0.62, "holdout_samples": 30,
+    }
+    monkeypatch.setattr(interactive, "forecast_ticker", lambda ticker, config: {
+        "ticker": ticker, "as_of": "2026-02-01", "forecasts": [row],
+    })
+    monkeypatch.setattr(start_dashboard, "EVALUATION_HISTORY", tmp_path / "history.sqlite3")
+    handler = start_dashboard.functools.partial(
+        start_dashboard.DashboardHandler, directory=str(tmp_path)
+    )
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        body = json.dumps({"ticker": "TEST"}).encode()
+        request = Request(url + "/api/forecast", body, {
+            "Content-Type": "application/json", "Origin": url,
+        })
+        with urlopen(request, timeout=5) as response:
+            assert json.load(response)["ticker"] == "TEST"
+        with urlopen(url + "/api/evaluations?ticker=TEST&horizon=5", timeout=5) as response:
+            result = json.load(response)
+        assert len(result["rows"]) == 1
+        assert result["rows"][0]["accuracy"] == 0.6
+        assert result["rows"][0]["outcome_end"] == "2026-01-08"
+        with urlopen(url + "/api/evaluations?ticker=OTHER", timeout=5) as response:
+            assert json.load(response)["rows"] == []
+        with pytest.raises(HTTPError) as error:
+            urlopen(url + "/api/evaluations?horizon=2", timeout=5)
+        assert error.value.code == 400
     finally:
         server.shutdown()
         server.server_close()

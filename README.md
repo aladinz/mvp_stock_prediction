@@ -198,6 +198,17 @@ Overlapping holdout periods are not independent, and past accuracy does not
 guarantee future results. The latest daily bar may be incomplete while markets
 are open. Forecasts are not financial advice.
 
+Every successful interactive forecast saves one historical holdout evaluation
+per ticker and horizon in `data/interactive_evaluations.sqlite3` (local and
+git-ignored). The dashboard's Evaluation History displays these records with
+their model type, training sample count, price-data date, holdout feature-date range, last observed outcome date,
+sample count, accuracy, precision, recall, F1 and AUC-ROC. Precision, recall
+and F1 use the up class; undefined metrics are shown as unavailable. Filter by
+ticker and horizon or page through older runs. These are evaluations of the
+pre-refit holdout model, not the realized accuracy of future forecasts; each
+refresh can add another run. Existing batch-model evaluations remain separate.
+Headline tone scores are not price forecasts and have no directional evaluation.
+
 The older batch CSV predictions shown below the interactive panel are separate:
 they are filtered to the saved watchlist and labelled with their export date.
 Changing the list does not regenerate them; `python main.py predict` or the

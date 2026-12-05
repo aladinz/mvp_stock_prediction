@@ -41,8 +41,9 @@ def test_horizon_targets_purged_holdout_and_latest_features(monkeypatch, prices,
             return np.ones(len(X))
 
         def predict_proba(self, X):
-            assert X.index[-1] == prices.index[-1]
-            return np.array([[0.4, 0.6]])
+            if len(X) == 1:
+                assert X.index[-1] == prices.index[-1]
+            return np.tile([[0.4, 0.6]], (len(X), 1))
 
     class Trainer:
         def __init__(self, _config):
@@ -70,7 +71,37 @@ def test_forecast_runs_real_model(prices, config):
     for forecast in result["forecasts"]:
         assert 0 <= forecast["prob_up"] <= 1
         assert 0 <= forecast["holdout_accuracy"] <= 1
+        assert 0 <= forecast["holdout_precision"] <= 1
+        assert 0 <= forecast["holdout_recall"] <= 1
+        assert 0 <= forecast["holdout_f1"] <= 1
+        assert 0 <= forecast["holdout_auc_roc"] <= 1
         assert forecast["holdout_samples"] > 0
+
+
+def test_single_class_holdout_metrics_are_explicitly_undefined():
+    actual = np.array([0, 0, 0])
+    predicted = np.array([0, 0, 0])
+    metrics = interactive.holdout_metrics(actual, predicted, np.array([0.1, 0.2, 0.3]))
+    assert metrics == {
+        "holdout_accuracy": 1.0,
+        "holdout_precision": None,
+        "holdout_recall": None,
+        "holdout_f1": None,
+        "holdout_auc_roc": None,
+    }
+
+
+def test_holdout_metrics_use_up_class_and_probabilities():
+    actual = np.array([0, 0, 1, 1])
+    predicted = np.array([0, 1, 0, 1])
+    metrics = interactive.holdout_metrics(actual, predicted, np.array([0.1, 0.8, 0.4, 0.9]))
+    assert metrics == {
+        "holdout_accuracy": 0.5,
+        "holdout_precision": 0.5,
+        "holdout_recall": 0.5,
+        "holdout_f1": 0.5,
+        "holdout_auc_roc": 0.75,
+    }
 
 
 def test_insufficient_history_and_invalid_ticker(prices, config):

@@ -357,7 +357,7 @@
       <!-- Model performance ─────────────────────────────────────────────────── -->
       <div class="panel">
         <div class="panel__head">
-          <h2 class="panel__title"><span class="panel__title-icon">⚡</span>Model Performance</h2>
+          <h2 class="panel__title"><span class="panel__title-icon">⚡</span>Historical Batch Model Performance</h2>
           <span class="panel__badge" id="metricsBadge"></span>
         </div>
         <div class="metrics-grid" id="metricsGrid">
@@ -399,7 +399,48 @@
         <div class="panel__head">
           <h2 class="panel__title"><span class="panel__title-icon">🕓</span>Evaluation History</h2>
         </div>
-        <div class="table-wrap" role="region" aria-label="Evaluation history table" tabindex="0">
+        <p style="font-size:12px;color:var(--text-muted)">
+          Interactive price models: chronological holdout results for each ticker and trading-day horizon.
+          Each forecast saves an evaluation locally. These are historical holdout estimates of the
+          model before refitting, not realized future forecast performance; overlapping windows are
+          not independent. Precision, recall and F1 use the up class. Undefined metrics show “–”.
+          News sentiment is a tone score and is not included.
+        </p>
+        <form id="evaluationFilter" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <label for="evaluationTicker">Ticker</label>
+          <input id="evaluationTicker" type="text" maxlength="20" placeholder="All tickers" />
+          <label for="evaluationHorizon">Horizon</label>
+          <select id="evaluationHorizon">
+            <option value="">All horizons</option>
+            <option value="1">1 trading day</option>
+            <option value="5">5 trading days</option>
+            <option value="10">10 trading days</option>
+            <option value="21">21 trading days</option>
+          </select>
+          <button class="btn btn--ghost" type="submit">Filter</button>
+        </form>
+        <p id="evaluationStatus" role="status" aria-live="polite">Loading evaluation history…</p>
+        <div class="table-wrap" role="region" aria-label="Interactive model evaluation history" tabindex="0">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Evaluated</th><th>Ticker</th><th>Horizon</th><th>Model</th><th>Training samples</th><th>Price data date</th>
+                <th>Holdout feature dates</th><th>Last outcome date</th>
+                <th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th><th>AUC-ROC</th><th>Samples</th>
+              </tr>
+            </thead>
+            <tbody id="interactiveMetricsBody">
+              <tr><td colspan="14" class="table__empty">Loading evaluation history…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex;gap:8px;margin:10px 0 22px">
+          <button class="btn btn--ghost" id="evaluationPrev" type="button" disabled>Previous</button>
+          <button class="btn btn--ghost" id="evaluationNext" type="button" disabled>Next</button>
+        </div>
+        <h3>Historical batch-model evaluations</h3>
+        <p style="font-size:12px;color:var(--text-muted)">Saved separately from the interactive models. These older results may be stale and are not directly comparable.</p>
+        <div class="table-wrap" role="region" aria-label="Historical batch evaluation history" tabindex="0">
           <table class="table" id="metricsTable">
             <thead>
               <tr>
@@ -431,6 +472,6 @@
   <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
-  <script src="app.js?v=sentiment-2"></script>
+  <script src="app.js?v=evaluation-1"></script>
 </body>
 </html>

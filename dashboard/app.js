@@ -54,6 +54,71 @@ let watchlistTickers = null;
 let sentimentQueue = Promise.resolve();
 let sentimentWatchlistRun = null;
 let recentSentiment = {};
+let evaluationOffset = 0;
+let evaluationFilters = { ticker: "", horizon: "" };
+let evaluationRequest = 0;
+const evaluationPageSize = 50;
+
+async function loadEvaluationHistory() {
+  const requestId = ++evaluationRequest;
+  const status = document.getElementById("evaluationStatus");
+  const body = document.getElementById("interactiveMetricsBody");
+  const prev = document.getElementById("evaluationPrev");
+  const next = document.getElementById("evaluationNext");
+  status.textContent = "Loading evaluation history…";
+  prev.disabled = true;
+  next.disabled = true;
+  try {
+    const query = new URLSearchParams({ ...evaluationFilters, offset: String(evaluationOffset) });
+    const response = await fetch("./api/evaluations?" + query, { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `History request failed (${response.status}).`);
+    if (requestId !== evaluationRequest) return;
+    const metric = (value, percent = false) => value === null
+      ? "–" : percent ? `${(value * 100).toFixed(1)}%` : value.toFixed(3);
+    body.innerHTML = data.rows.length ? data.rows.map(row => `<tr>
+      <td class="mono">${esc(new Date(row.recorded_at).toLocaleString())}</td>
+      <td>${esc(row.ticker)}</td><td>${row.horizon} trading days</td>
+      <td>${esc(row.model)}</td><td class="mono">${row.training_samples}</td>
+      <td class="mono">${esc(row.as_of)}</td>
+      <td class="mono">${esc(row.holdout_start)} to ${esc(row.holdout_end)}</td>
+      <td class="mono">${esc(row.outcome_end)}</td>
+      <td class="mono">${metric(row.accuracy, true)}</td>
+      <td class="mono">${metric(row.precision, true)}</td>
+      <td class="mono">${metric(row.recall, true)}</td>
+      <td class="mono">${metric(row.f1)}</td><td class="mono">${metric(row.auc_roc)}</td>
+      <td class="mono">${row.samples}</td></tr>`).join("")
+      : `<tr><td colspan="14" class="table__empty">No evaluations for these filters yet. Run a forecast to record them.</td></tr>`;
+    status.textContent = data.rows.length
+      ? `Showing ${evaluationOffset + 1}–${evaluationOffset + data.rows.length}${data.has_more ? " (more available)" : ""}. Times are local.`
+      : "No matching evaluations.";
+    prev.disabled = evaluationOffset === 0;
+    next.disabled = !data.has_more;
+  } catch (error) {
+    if (requestId !== evaluationRequest) return;
+    body.innerHTML = `<tr><td colspan="14" class="table__empty">Evaluation history unavailable.</td></tr>`;
+    status.textContent = `Could not load evaluation history: ${error.message}`;
+    prev.disabled = evaluationOffset === 0;
+  }
+}
+
+document.getElementById("evaluationFilter").addEventListener("submit", event => {
+  event.preventDefault();
+  evaluationFilters = {
+    ticker: document.getElementById("evaluationTicker").value.trim().toUpperCase(),
+    horizon: document.getElementById("evaluationHorizon").value,
+  };
+  evaluationOffset = 0;
+  loadEvaluationHistory();
+});
+document.getElementById("evaluationPrev").addEventListener("click", () => {
+  evaluationOffset = Math.max(0, evaluationOffset - evaluationPageSize);
+  loadEvaluationHistory();
+});
+document.getElementById("evaluationNext").addEventListener("click", () => {
+  evaluationOffset += evaluationPageSize;
+  loadEvaluationHistory();
+});
 
 function requestSentiment(ticker) {
   const task = sentimentQueue.then(async () => {
@@ -143,6 +208,7 @@ function requestForecast(ticker) {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `Forecast failed (${response.status}).`);
+    loadEvaluationHistory();
     return data;
   });
   forecastQueue = task.catch(() => {});
@@ -417,25 +483,25 @@ function renderSummaryCards() {
 
   const cards = [
     {
-      label: "Tickers Tracked",
+      label: "Saved Batch Tickers",
       value: nTickers || "–",
-      sub:   nTickers ? `${pctUp}% bullish today` : "No prediction data",
+      sub:   nTickers ? `${pctUp}% up in saved export` : "No prediction data",
       cls:   nTickers && pctUp >= 50 ? "card--accent-up" : "",
       stripe: "card--stripe-blue",
       icon:  "📊",
     },
     {
-      label: "Model Accuracy",
+      label: "Batch Model Accuracy",
       value: accuracy,
-      sub:   met ? `from ${met.n_samples || "?"} test samples` : "No metrics available",
+      sub:   met ? `${met.date || "Unknown date"} · ${met.n_samples || "?"} test samples` : "No metrics available",
       cls:   accClass ? `card--accent-${accClass === "good" ? "up" : accClass === "bad" ? "down" : ""}` : "",
       stripe: accClass === "good" ? "card--stripe-green" : accClass === "bad" ? "card--stripe-red" : "card--stripe-yellow",
       icon:  "🎯",
     },
     {
-      label: "AUC-ROC",
+      label: "Batch AUC-ROC",
       value: auc,
-      sub:   "Held-out test set",
+      sub:   met ? `Held-out test set · ${met.date || "unknown date"}` : "No metrics available",
       cls:   "card--accent-blue",
       stripe: "card--stripe-blue",
       icon:  "📐",
@@ -1346,6 +1412,7 @@ window.addEventListener("resize", () => {
 document.getElementById("refreshBtn").addEventListener("click", () => {
   loadAll();
   updateWatchlist();
+  loadEvaluationHistory();
 });
 document.getElementById("exportBtn").addEventListener("click", exportPredictionsCSV);
 
@@ -1354,3 +1421,4 @@ document.getElementById("exportBtn").addEventListener("click", exportPredictions
    ============================================================================ */
 loadAll();
 updateWatchlist();
+loadEvaluationHistory();

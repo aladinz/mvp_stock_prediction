@@ -6,10 +6,12 @@ import json
 import logging
 from pathlib import Path
 import threading
+from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
 
 ROOT = Path(__file__).resolve().parent
+EVALUATION_HISTORY = ROOT / "data" / "interactive_evaluations.sqlite3"
 logger = logging.getLogger(__name__)
 _forecast_lock = threading.Lock()
 _sentiment_lock = threading.Lock()
@@ -28,6 +30,32 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        parsed = urlsplit(self.path)
+        if parsed.path == "/api/evaluations":
+            expected_host = f"127.0.0.1:{self.server.server_port}"
+            if self.headers.get("Host") != expected_host:
+                self._json(403, {"error": "Requests must come from this dashboard."})
+                return
+            try:
+                from src.evaluation.interactive_history import load_evaluations
+                from src.models.interactive import HORIZONS
+                from shared.validation import normalize_yahoo_ticker
+
+                query = parse_qs(parsed.query)
+                ticker = query.get("ticker", [""])[0].strip()
+                ticker = normalize_yahoo_ticker(ticker) if ticker else ""
+                horizon_text = query.get("horizon", [""])[0]
+                horizon = int(horizon_text) if horizon_text else None
+                offset = int(query.get("offset", ["0"])[0])
+                if offset < 0 or offset > 2**63 - 1 or (horizon is not None and horizon not in HORIZONS):
+                    raise ValueError("Invalid history filter.")
+                self._json(200, load_evaluations(EVALUATION_HISTORY, ticker, horizon, offset))
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception:
+                logger.exception("Could not load interactive evaluation history")
+                self._json(500, {"error": "Could not load evaluation history; see the dashboard server log."})
+            return
         if self.path == "/api/watchlist":
             try:
                 from src.pipeline.runner import load_config
@@ -48,6 +76,13 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
         if (self.headers.get("Host") != expected_host
                 or self.headers.get("Origin") != f"http://{expected_host}"
                 or self.headers.get_content_type() != "application/json"):
+            length = self.headers.get("Content-Length", "")
+            if len(length) <= 4 and length.isdigit() and 0 < int(length) <= 1024:
+                self.connection.settimeout(2)
+                try:
+                    self.rfile.read(int(length))
+                except TimeoutError:
+                    logger.warning("Timed out draining rejected dashboard request")
             self._json(403, {"error": "Requests must come from this dashboard."})
             return
         try:
@@ -68,13 +103,16 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
             return
         try:
             if self.path == "/api/forecast":
+                from src.evaluation.interactive_history import save_evaluation
                 from src.models.interactive import forecast_ticker
                 from src.pipeline.runner import load_config
 
                 config = load_config(str(ROOT / "config" / "settings.yaml"))
                 config["data"]["raw_path"] = str(ROOT / config["data"]["raw_path"])
                 config["model"]["model_path"] = str(ROOT / config["model"]["model_path"])
-                self._json(200, forecast_ticker(ticker, config))
+                forecast = forecast_ticker(ticker, config)
+                save_evaluation(EVALUATION_HISTORY, forecast)
+                self._json(200, forecast)
             else:
                 from sentiment_engine.interactive import recent_sentiment
 
