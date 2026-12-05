@@ -60,7 +60,7 @@ function dashboard() {
   });
   const file = path.join(__dirname, "..", "dashboard", "app.js");
   const source = fs.readFileSync(file, "utf8").replace(
-    /loadAll\(\);\s*updateWatchlist\(\);\s*loadEvaluationHistory\(\);\s*$/,
+    /loadAll\(\);\s*loadEvaluationHistory\(\);\s*$/,
     ""
   );
   vm.runInContext(source, context);

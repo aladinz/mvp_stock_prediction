@@ -1,0 +1,261 @@
+/* Swing-ranking UI. All scores are heuristic, not calibrated forecasts. */
+let opportunityMarket = null;
+let opportunityRows = [];
+let opportunityRun = null;
+let opportunityRefreshRequested = false;
+let activeCandidate = null;
+
+const opportunityEl = id => document.getElementById(id);
+const opportunityPercent = value => value == null ? "Unavailable" : `${(value * 100).toFixed(2)}%`;
+const opportunityNumber = value => value == null ? "Unavailable" : Number(value).toFixed(1);
+
+async function opportunityJSON(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+  return data;
+}
+
+function requestCandidate(ticker, horizon, marketSnapshot) {
+  const task = forecastQueue.then(() => opportunityJSON("./api/opportunity", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ticker, horizon, market_snapshot: marketSnapshot }),
+  }));
+  forecastQueue = task.catch(() => {});
+  return task;
+}
+
+function renderMarket(market) {
+  const rules = Object.entries(market.rules)
+    .map(([name, passed]) => `${passed ? "Yes" : "No"}: ${name}`).join(" · ");
+  opportunityEl("marketRegime").textContent =
+    `${market.regime} · rule agreement ${opportunityPercent(market.rule_agreement)} · ` +
+    `VIX ${opportunityNumber(market.vix)} · data ${market.as_of} · calculated ${market.computed_at}. ${rules}`;
+}
+
+function renderOpportunities() {
+  const ranked = opportunityRows.filter(row => row.trade_score)
+    .sort((a, b) => b.trade_score.score - a.trade_score.score || a.ticker.localeCompare(b.ticker));
+  const ranks = new Map(ranked.map((row, index) => [row.ticker, index + 1]));
+  opportunityEl("topOpportunities").innerHTML = ranked.length ? ranked.slice(0, 5).map(row =>
+    `<tr><td>${ranks.get(row.ticker)}</td><td>${esc(row.ticker)}</td>` +
+    `<td>${opportunityNumber(row.trade_score.score)}</td><td>${opportunityNumber(row.factors.trend_score)}</td>` +
+    `<td>${esc(row.factors.relative_strength)}</td><td>${esc(row.sentiment.sentiment)}</td>` +
+    `<td>${esc(row.market.regime)}</td></tr>`
+  ).join("") : `<tr><td colspan="7">No ranked candidates available.</td></tr>`;
+
+  const sort = opportunityEl("rankingSort").value;
+  const rows = [...opportunityRows].sort((a, b) => {
+    if (sort === "ticker") return a.ticker.localeCompare(b.ticker);
+    if (!a.trade_score || !b.trade_score) {
+      return Number(Boolean(b.trade_score)) - Number(Boolean(a.trade_score)) || a.ticker.localeCompare(b.ticker);
+    }
+    const field = row => sort === "trend" ? row.factors.trend_score :
+      sort === "relative" ? (row.factors.rs_spy + row.factors.rs_qqq) / 2 : row.trade_score.score;
+    return field(b) - field(a) || a.ticker.localeCompare(b.ticker);
+  });
+  opportunityEl("rankingBody").innerHTML = rows.length ? rows.map(row => {
+    const score = row.trade_score;
+    if (!row.factors) return `<tr><td>–</td><td>${esc(row.ticker)}</td><td colspan="7">Unranked: ${esc(row.error)}</td></tr>`;
+    const sentiment = row.sentiment.error ? `Unavailable: ${row.sentiment.error}` :
+      `${row.sentiment.sentiment} (${opportunityNumber(row.sentiment.score)})`;
+    return `<tr><td>${ranks.get(row.ticker) || "–"}</td><td><button class="btn btn--ghost" type="button" data-candidate="${esc(row.ticker)}">${esc(row.ticker)}</button></td>` +
+      `<td>${score ? opportunityNumber(score.score) : "Unranked"}</td><td>${esc(score ? score.classification : "Unavailable")}</td>` +
+      `<td>${opportunityNumber(row.factors.trend_score)}</td><td>${opportunityPercent(row.factors.rs_spy)}</td>` +
+      `<td>${opportunityPercent(row.factors.rs_qqq)}</td><td>${esc(sentiment)}</td><td>${esc(row.market.regime)}</td></tr>`;
+  }).join("") : `<tr><td colspan="9">No candidates available.</td></tr>`;
+  opportunityEl("rankingBody").querySelectorAll("[data-candidate]").forEach(button => {
+    button.addEventListener("click", () => {
+      activeCandidate = opportunityRows.find(row => row.ticker === button.dataset.candidate);
+      renderCandidate(activeCandidate);
+    });
+  });
+}
+
+function renderCandidate(row) {
+  const f = row.factors;
+  const score = row.trade_score;
+  const news = row.sentiment;
+  const contributors = Object.entries(f.trend_contributors)
+    .map(([name, passed]) => `${passed ? "Yes" : "No"}: ${name}`).join(" · ");
+  opportunityEl("candidateDetails").innerHTML =
+    `<strong>${esc(row.ticker)} · ${row.horizon} trading days</strong><br>` +
+    `Data: ${esc(row.as_of)} · Calculated: ${esc(row.recorded_at)} · Market: ${esc(row.market.regime)}<br>` +
+    `Trade score: ${score ? opportunityNumber(score.score) + " / 100 · " + esc(score.classification) : "Unranked"}<br>` +
+    `Trend: ${opportunityNumber(f.trend_score)} / 100 · ${esc(contributors)}<br>` +
+    `Relative strength: ${esc(f.relative_strength)} · SPY ${opportunityPercent(f.rs_spy)} · QQQ ${opportunityPercent(f.rs_qqq)}<br>` +
+    `RSI 14: ${opportunityNumber(f.rsi14)} · ATR 14: ${opportunityNumber(f.atr14)} (${opportunityPercent(f.atr_fraction)}) · Volume ratio: ${opportunityNumber(f.volume_ratio)}<br>` +
+    `EMA 20 / 50 / 200: ${opportunityNumber(f.ema20)} / ${opportunityNumber(f.ema50)} / ${opportunityNumber(f.ema200)} · ` +
+    `52-week high distance: ${opportunityPercent(f.distance_52w_high)} · Gap: ${opportunityPercent(f.gap)}<br>` +
+    `Model up score: ${opportunityPercent(row.model_score)} · ATR multiplier: ${score ? score.risk_multiplier.toFixed(3) : "Unavailable"}<br>` +
+    (news.error ? `Headline sentiment unavailable: ${esc(news.error)}` :
+      `Headline sentiment: ${esc(news.sentiment)} (${opportunityNumber(news.score)}) · News count: ${news.headline_count} · Trend: ${esc(news.trend)} · Latest: ${esc(news.latest_published)}`) +
+    (row.metadata.warning ? `<br>Metadata: ${esc(row.metadata.warning)}` : "");
+}
+
+async function loadOpportunityHistory() {
+  try {
+    const data = await opportunityJSON("./api/opportunity-history");
+    const summary = data.summary;
+    opportunityEl("opportunityPerformanceStatus").textContent =
+      `${summary.samples} completed scored snapshots across all horizons; outcomes overlap and are not portfolio returns.`;
+    const metrics = [
+      ["Profit Factor", opportunityNumber(summary.profit_factor)],
+      ["Average Gain", opportunityPercent(summary.average_gain)], ["Average Loss", opportunityPercent(summary.average_loss)],
+      ["Expected Value", opportunityPercent(summary.expected_value)], ["Win Rate", opportunityPercent(summary.win_rate)],
+      ["Sharpe Ratio", "Unavailable"], ["Max Drawdown", "Unavailable"],
+      ["Average Holding Period", summary.average_holding_period == null ? "Unavailable" : `${opportunityNumber(summary.average_holding_period)} sessions`],
+    ];
+    opportunityEl("opportunityMetrics").innerHTML = metrics.map(([label, value]) =>
+      `<div class="metric-card"><div class="metric-card__label">${esc(label)}</div><div class="metric-card__value">${esc(value)}</div></div>`
+    ).join("");
+    const groupText = (label, rows, key) => `${label}: ` + (rows.length ? rows.map(row =>
+      `${row[key]}: ${row.samples} samples, mean ${opportunityPercent(row.average_return)}, wins ${opportunityPercent(row.win_rate)}`
+    ).join("; ") : "No completed scored snapshots");
+    const setups = rows => rows.length ? rows.map(row => `${row.ticker} ${opportunityPercent(row.net_return)}`).join(", ") : "None";
+    opportunityEl("opportunityGroups").textContent = [
+      groupText("Sector", summary.sectors, "sector"), groupText("Regime", summary.regimes, "regime"),
+      groupText("Score group (empirical)", summary.score_buckets, "classification"),
+      `Best: ${setups(summary.best)}. Worst: ${setups(summary.worst)}. ` +
+      `Positive outcomes classified No Edge (potential missed opportunities): ${setups(summary.missed)}.`
+    ].join(" | ");
+    opportunityEl("opportunityHistoryStatus").textContent = `Showing ${data.rows.length} of ${data.total} snapshots; export includes all.`;
+    opportunityEl("opportunityHistoryBody").innerHTML = data.rows.length ? data.rows.map(row =>
+      `<tr><td>${esc(row.recorded_at)}</td><td>${esc(row.ticker)}</td><td>${row.horizon}</td>` +
+      `<td>${opportunityNumber(row.score)}</td><td>${esc(row.regime)}</td><td>${esc(row.sector || "Unknown")}</td>` +
+      `<td>${opportunityNumber(row.sentiment)}</td><td>${esc(row.outcome_status)}</td><td>${opportunityPercent(row.net_return)}</td></tr>`
+    ).join("") : `<tr><td colspan="9">No snapshots recorded yet.</td></tr>`;
+  } catch (error) {
+    opportunityEl("opportunityPerformanceStatus").textContent = `Could not load outcomes: ${error.message}`;
+    opportunityEl("opportunityHistoryStatus").textContent = `Could not load history: ${error.message}`;
+  }
+}
+
+async function updateOpportunityWatchlist() {
+  if (opportunityRun) {
+    opportunityRefreshRequested = true;
+    opportunityRows = [];
+    watchlistTickers = null;
+    state.watchlistPredictions = [];
+    clearCardForecast("Refresh queued; waiting for the current request.");
+    renderWatchlistForecasts();
+    renderPredictionsTable();
+    renderOpportunities();
+    opportunityEl("opportunityStatus").textContent = "Refresh queued; waiting for the current ticker.";
+    return;
+  }
+  opportunityRun = (async () => {
+    opportunityMarket = null;
+    opportunityRows = [];
+    activeCandidate = null;
+    state.watchlistPredictions = [];
+    watchlistTickers = null;
+    watchlistErrors = {};
+    clearCardForecast("Calculating current watchlist forecasts.");
+    setWatchlistStatus("Calculating current watchlist forecasts.");
+    recentSentiment = {};
+    renderWatchlistForecasts();
+    renderPredictionsTable();
+    renderSentimentHeatmap();
+    renderOpportunities();
+    opportunityEl("candidateDetails").textContent = "Select a watchlist ticker or analyze another without changing the saved list.";
+    opportunityEl("marketRegime").textContent = "Loading SPY, QQQ and VIX…";
+    opportunityEl("opportunityStatus").textContent = "Loading market and watchlist…";
+    try {
+      const [market, list] = await Promise.all([
+        opportunityJSON("./api/market-regime"), opportunityJSON("./api/watchlist")
+      ]);
+      if (opportunityRefreshRequested) return;
+      opportunityMarket = market;
+      watchlistTickers = list.tickers;
+      if (!watchlistTickers.includes(selectedTicker)) selectedTicker = null;
+      renderMarket(market);
+      renderWatchlistForecasts();
+      renderPredictionsTable();
+      renderHeatmap();
+      renderSentimentTable();
+      renderSentimentHeatmap();
+      for (const ticker of list.tickers) {
+        if (opportunityRefreshRequested) break;
+        opportunityEl("opportunityStatus").textContent = `Calculating ${ticker} (${opportunityRows.length + 1}/${list.tickers.length})…`;
+        try {
+          const row = await requestCandidate(ticker, Number(opportunityEl("rankingHorizon").value), market.snapshot_id);
+          if (opportunityRefreshRequested) break;
+          if (row.ticker !== ticker) throw new Error(`Unexpected ticker returned for ${ticker}.`);
+          opportunityRows.push(row);
+          updateWatchlistForecast(row.forecast);
+          recentSentiment[ticker] = row.sentiment.error ? { error: row.sentiment.error } : { data: row.sentiment };
+          renderSentimentHeatmap();
+        } catch (error) {
+          if (opportunityRefreshRequested) break;
+          opportunityRows.push({ ticker, error: error.message, trade_score: null });
+          watchlistErrors[ticker] = error.message;
+          if (selectedTicker === ticker) clearCardForecast(`Could not forecast ${ticker}: ${error.message}`);
+          recentSentiment[ticker] = { error: error.message };
+          renderSentimentHeatmap();
+        }
+        renderOpportunities();
+      }
+      if (!opportunityRefreshRequested) {
+        const failures = opportunityRows.filter(row => !row.trade_score).length;
+        opportunityEl("opportunityStatus").textContent =
+          `Finished: ${opportunityRows.length - failures} ranked, ${failures} unranked.`;
+        showWatchlistResult();
+        opportunityEl("sentimentStatus").textContent = "Watchlist news checked as part of ranking. Select a ticker for details.";
+        await Promise.all([loadOpportunityHistory(), loadEvaluationHistory()]);
+      }
+    } catch (error) {
+      opportunityEl("marketRegime").textContent = `Market data unavailable: ${error.message}`;
+      opportunityEl("opportunityStatus").textContent = `Could not calculate rankings: ${error.message}`;
+      clearCardForecast(`Watchlist unavailable: ${error.message}`);
+      setWatchlistStatus(`Watchlist unavailable: ${error.message}`);
+      opportunityEl("sentimentStatus").textContent = `Watchlist unavailable: ${error.message}`;
+    }
+  })();
+  try {
+    await opportunityRun;
+  } finally {
+    opportunityRun = null;
+    if (opportunityRefreshRequested) {
+      opportunityRefreshRequested = false;
+      updateOpportunityWatchlist();
+    }
+  }
+}
+
+opportunityEl("rankingSort").addEventListener("change", renderOpportunities);
+opportunityEl("rankingHorizon").addEventListener("change", updateOpportunityWatchlist);
+opportunityEl("candidateForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!opportunityMarket) {
+    opportunityEl("candidateDetails").textContent = "Market snapshot unavailable; refresh first.";
+    return;
+  }
+  const button = event.currentTarget.querySelector("button");
+  button.disabled = true;
+  opportunityEl("candidateDetails").textContent = "Calculating ticker analysis…";
+  try {
+    const candidate = await requestCandidate(opportunityEl("candidateTicker").value.trim(),
+      Number(opportunityEl("rankingHorizon").value), opportunityMarket.snapshot_id);
+    activeCandidate = candidate;
+    renderCandidate(candidate);
+    const index = opportunityRows.findIndex(row => row.ticker === candidate.ticker);
+    if (index >= 0) {
+      opportunityRows[index] = candidate;
+      updateWatchlistForecast(candidate.forecast);
+      recentSentiment[candidate.ticker] = candidate.sentiment.error ?
+        { error: candidate.sentiment.error } : { data: candidate.sentiment };
+      renderSentimentHeatmap();
+      renderOpportunities();
+    }
+    await Promise.all([loadOpportunityHistory(), loadEvaluationHistory()]);
+  } catch (error) {
+    opportunityEl("candidateDetails").textContent = `Ticker analysis failed: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+loadOpportunityHistory();
+updateOpportunityWatchlist();

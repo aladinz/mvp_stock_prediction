@@ -1,11 +1,12 @@
 # Stock Prediction Engine
 
-A batch pipeline for predicting next-day US equity return direction (up/down),
-with a news sentiment engine and a local dashboard.
+A local swing-opportunity ranking dashboard with a news sentiment engine and
+legacy batch direction-prediction pipelines. Rankings are experimental
+decision support, not investment advice or evidence of a profitable edge.
 
 ---
 
-## System Overview
+## Legacy Batch Pipeline Overview
 
 | Item | Detail |
 |------|--------|
@@ -180,20 +181,78 @@ connection, check that the server command is still running. Serve the dashboard
 over HTTP rather than opening the HTML file directly so it can load its CSV data.
 
 The interactive dashboard requires `start_dashboard.py`, not a generic static
-server. It reads `stock_prediction_list.txt` and automatically calculates
-watchlist forecasts on opening or refresh. Enter a Yahoo Finance symbol to
-forecast another ticker without changing the saved list. Click a watchlist tile
-to see all four horizons. Requests run one at a time; downloading history and
-training can take a while. Invalid symbols, missing data and insufficient
-history are reported in the dashboard.
+server. It reads `stock_prediction_list.txt` and automatically ranks the
+watchlist on opening or refresh. Choose a 5-, 10-, or 21-trading-day horizon
+(default 5), change the sort order, or enter another Yahoo Finance ticker
+without changing the saved list. Requests run one at a time; downloading
+history and training can take a while. Invalid symbols, missing data, stale
+benchmark dates and insufficient history are reported rather than ranked.
 
-The Next-Day Predictions table and its CSV export use those current watchlist
+### Opportunity ranking methodology
+
+The market snapshot uses daily SPY, QQQ and VIX (`^VIX`) data on the same
+date. Four equally weighted rules are SPY above its 50-day EMA, SPY above its
+200-day EMA, QQQ's 20-session return above SPY's, and VIX below 20. Three or
+four positive rules classify BULL, two NEUTRAL, and zero or one BEAR. Rule
+agreement is the larger of the positive and negative rule counts divided by
+four; it is **not statistical confidence**. It is context, not a score input.
+
+Ticker factors require 252 valid daily observations and a latest price date
+matching the market snapshot. Relative strength versus each benchmark is the
+ticker's 20-session return minus the benchmark's. The average of the two is
+Strong Outperformer at 10% or greater, Outperformer at 2% or greater,
+Underperformer at -2% or less, and otherwise Neutral. Trend score adds 20
+points for each of: close above the 20-, 50-, and 200-day EMA, volume at
+least 1.2 times its prior 20-session mean, and positive relative strength
+versus SPY.
+
+The composite before risk adjustment is 40% trend, 25% relative strength,
+20% selected-horizon model up score, 10% volume participation and 5%
+headline sentiment. Component scores are 0–100: relative strength is
+`clip(50 + 500 * average_excess_return, 0, 100)`; volume is
+`clip(50 * volume_ratio, 0, 100)`; sentiment is `50 * (VADER_mean + 1)`.
+The result is multiplied by
+`max(0.5, 1 - max(0, ATR14 / close - 0.02) * 5)`. The score thresholds are
+80 High Conviction, 65 Medium Conviction, 55 Weak Edge and otherwise No Edge.
+These weights, cutoffs, labels, and the ATR penalty are **uncalibrated
+heuristics**, not verified confidence, risk-adjusted returns, or evidence of
+trading profitability. News unavailability leaves a ticker unranked; other
+required data failures also appear explicitly. Intraday daily bars can be
+incomplete, and market conditions may have changed since the displayed dates.
+
+Each successful analysis saves a snapshot in `data/opportunity_history.sqlite3`
+(local and git-ignored), including the score, regime, sentiment, sector,
+exchange, model score and per-side transaction cost. On later analysis of the
+same ticker, pending outcomes are settled when the exit open is available:
+enter at the first exchange-session open strictly after the snapshot timestamp,
+hold for the selected number of sessions, and exit at the corresponding future
+open. Net return is `(exit_open / entry_open) * (1 - cost)^2 - 1`. Adjusted
+opens are proxies; fills, spreads and slippage are not modeled. Settlement
+currently supports Yahoo exchange codes NMS, NGM, NCM, NYQ, ASE, PCX and BTS
+using the XNYS calendar; other or unknown exchanges are flagged, not guessed.
+Missing prices stay unavailable. Existing snapshots without a recorded cost
+are not settled using a guessed cost.
+
+Observed metrics summarize completed **scored snapshots**, across horizons,
+not independent trades or a portfolio backtest. Multiple snapshots may overlap;
+the sample is dependent and selected by what was analyzed. Profit factor is
+gross positive net returns divided by absolute gross negative net returns;
+expected value is their arithmetic mean, win rate is the fraction above zero,
+and average holding period is the mean horizon. Undefined metrics show
+unavailable. Sharpe and maximum drawdown are unavailable without an explicit
+portfolio/equity series. AI Coach CSV contains all snapshots and outcomes,
+while the page shows the latest 100 plus sector, regime, score-group, best,
+worst, and positive No Edge outcomes. Score-group win rates are empirical,
+not confidence calibration; true calibration requires a probability target.
+Historical point-in-time news was not collected, so no historical composite
+strategy backtest is claimed.
+
+In Advanced Quant Metrics, the Next-Day Predictions table and its CSV export use those current watchlist
 forecasts, not the older batch predictions. The listed date is the latest
 available price-data date; the target is the following trading close, which
 may already have passed if the data is stale. Holdout accuracy belongs to the
 same ticker-specific one-day model. The score distance is the scaled distance
-of the up score from 50%, not calibrated confidence; signal labels are
-heuristics, not investment advice. Failed tickers are reported instead of
+of the up score from 50%, not calibrated confidence. Failed tickers are reported instead of
 silently showing old predictions.
 
 The interactive forecasts train a separate ticker-specific model for 1, 5, 10
@@ -222,7 +281,7 @@ invalid dates without changing the saved records. Its accuracy chart plots
 up to 20 valid dated records on a 0–100% scale, with a 50% reference line;
 records with invalid dates or accuracy values are excluded and counted.
 
-The selected-ticker model performance and backtest cards update whenever the
+The advanced selected-ticker model performance and legacy backtest cards update whenever the
 selected forecast is calculated. The first successful watchlist forecast is
 selected by default; click another watchlist tile or forecast any ticker to
 change it. Both cards show the actual calculation time in local time and the
@@ -269,7 +328,9 @@ form) to check it without editing the watchlist. Click a news tile to see the
 latest publication time and headline count. The mean VADER compound score
 describes headline tone, not a directional forecast or probability; Yahoo's
 feed can contain indirectly related articles. Missing or unavailable news is
-reported rather than replaced with old results. Refresh repeats the lookup.
+reported rather than replaced with old results. Sentiment trend compares the
+mean of the most recent 3.5 days with the preceding 3.5 days; it is unavailable
+unless both periods contain headlines. Refresh repeats the lookup.
 
 The separate historical one-day sentiment-model table displays saved CSV
 predictions for the current watchlist. Its reported target date is a calendar

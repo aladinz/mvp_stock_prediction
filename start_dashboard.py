@@ -12,6 +12,7 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parent
 EVALUATION_HISTORY = ROOT / "data" / "interactive_evaluations.sqlite3"
+OPPORTUNITY_HISTORY = ROOT / "data" / "opportunity_history.sqlite3"
 logger = logging.getLogger(__name__)
 _forecast_lock = threading.Lock()
 _sentiment_lock = threading.Lock()
@@ -31,6 +32,39 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
+        if parsed.path in ("/api/market-regime", "/api/opportunity-history", "/api/opportunity-export"):
+            expected_host = f"127.0.0.1:{self.server.server_port}"
+            if self.headers.get("Host") != expected_host:
+                self._json(403, {"error": "Requests must come from this dashboard."})
+                return
+            try:
+                if parsed.path == "/api/market-regime":
+                    from src.opportunities.service import refresh_market
+                    from src.pipeline.runner import load_config
+
+                    config = load_config(str(ROOT / "config" / "settings.yaml"))
+                    self._json(200, refresh_market(str(ROOT / config["data"]["raw_path"])))
+                else:
+                    from src.opportunities.history import export_history, read_history, summarize_history
+
+                    rows = read_history(OPPORTUNITY_HISTORY)
+                    if parsed.path == "/api/opportunity-history":
+                        self._json(200, {"rows": rows[:100], "total": len(rows), "summary": summarize_history(rows)})
+                    else:
+                        body = export_history(rows).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/csv; charset=utf-8")
+                        self.send_header("Content-Disposition", 'attachment; filename="opportunity_history.csv"')
+                        self.send_header("Cache-Control", "no-store")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception:
+                logger.exception("Could not load market or opportunity history")
+                self._json(500, {"error": "Market or opportunity history unavailable; see the dashboard server log."})
+            return
         if parsed.path == "/api/evaluations":
             expected_host = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != expected_host:
@@ -69,7 +103,7 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self) -> None:
-        if self.path not in ("/api/forecast", "/api/sentiment"):
+        if self.path not in ("/api/forecast", "/api/sentiment", "/api/opportunity"):
             self.send_error(404)
             return
         expected_host = f"127.0.0.1:{self.server.server_port}"
@@ -97,12 +131,12 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
             self._json(400, {"error": str(exc)})
             return
 
-        lock = _forecast_lock if self.path == "/api/forecast" else _sentiment_lock
+        lock = _sentiment_lock if self.path == "/api/sentiment" else _forecast_lock
         if not lock.acquire(blocking=False):
             self._json(429, {"error": "Another request is running; please try again."})
             return
         try:
-            if self.path == "/api/forecast":
+            if self.path in ("/api/forecast", "/api/opportunity"):
                 from src.evaluation.interactive_history import save_evaluation
                 from src.models.interactive import forecast_ticker
                 from src.pipeline.runner import load_config
@@ -110,9 +144,20 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
                 config = load_config(str(ROOT / "config" / "settings.yaml"))
                 config["data"]["raw_path"] = str(ROOT / config["data"]["raw_path"])
                 config["model"]["model_path"] = str(ROOT / config["model"]["model_path"])
-                forecast = forecast_ticker(ticker, config)
-                save_evaluation(EVALUATION_HISTORY, forecast)
-                self._json(200, forecast)
+                if self.path == "/api/opportunity":
+                    from src.opportunities.service import calculate_candidate
+
+                    horizon = request.get("horizon")
+                    snapshot_id = request.get("market_snapshot")
+                    if type(horizon) is not int or not isinstance(snapshot_id, str):
+                        raise ValueError("A valid horizon and market snapshot are required.")
+                    self._json(200, calculate_candidate(
+                        ticker, horizon, snapshot_id, config, OPPORTUNITY_HISTORY, EVALUATION_HISTORY,
+                    ))
+                else:
+                    forecast = forecast_ticker(ticker, config)
+                    save_evaluation(EVALUATION_HISTORY, forecast)
+                    self._json(200, forecast)
             else:
                 from sentiment_engine.interactive import recent_sentiment
 

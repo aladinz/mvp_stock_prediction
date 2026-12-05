@@ -155,3 +155,48 @@ def test_forecast_saves_history_and_history_api_filters(monkeypatch, tmp_path):
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_opportunity_api_checks_origin_and_reports_errors(monkeypatch, tmp_path):
+    from src.opportunities import service
+
+    def candidate(ticker, horizon, snapshot_id, config, history, evaluations):
+        if snapshot_id != "valid":
+            raise ValueError("Market snapshot has expired; refresh the watchlist.")
+        return {"ticker": ticker, "horizon": horizon, "trade_score": None}
+
+    monkeypatch.setattr(service, "calculate_candidate", candidate)
+    monkeypatch.setattr(service, "refresh_market", lambda path: {"snapshot_id": "valid", "regime": "BULL"})
+    monkeypatch.setattr(start_dashboard, "OPPORTUNITY_HISTORY", tmp_path / "opportunities.sqlite3")
+    handler = start_dashboard.functools.partial(start_dashboard.DashboardHandler, directory=str(tmp_path))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        with urlopen(url + "/api/market-regime", timeout=5) as response:
+            assert json.load(response)["snapshot_id"] == "valid"
+        with urlopen(url + "/api/opportunity-history", timeout=5) as response:
+            assert json.load(response)["summary"]["samples"] == 0
+        with urlopen(url + "/api/opportunity-export", timeout=5) as response:
+            assert b"transaction_cost" in response.read()
+
+        def post(data, origin=url):
+            return Request(url + "/api/opportunity", json.dumps(data).encode(), {
+                "Content-Type": "application/json", "Origin": origin,
+            })
+
+        with urlopen(post({"ticker": "TEST", "horizon": 5, "market_snapshot": "valid"}), timeout=5) as response:
+            assert json.load(response)["trade_score"] is None
+        for data, origin, code in [
+            ({"ticker": "TEST", "horizon": 5, "market_snapshot": "valid"}, "http://example.com", 403),
+            ({"ticker": "TEST", "horizon": "5", "market_snapshot": "valid"}, url, 400),
+            ({"ticker": "TEST", "horizon": 5, "market_snapshot": "expired"}, url, 400),
+        ]:
+            with pytest.raises(HTTPError) as error:
+                urlopen(post(data, origin), timeout=5)
+            assert error.value.code == code
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

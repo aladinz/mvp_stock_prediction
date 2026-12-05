@@ -955,25 +955,10 @@ function roundRect(ctx, x, y, w, h, r) {
 /** Parse a string/number to float safely. */
 function toNum(v) { return parseFloat(String(v)); }
 
-/* ============================================================================
-   SIGNAL STRENGTH
-   Derives an actionable label from direction + prob_up + confidence.
-   ============================================================================ */
 function signalLabel(row) {
-  const dir  = row.direction;
-  const prob = toNum(row.prob_up);
-  const conf = toNum(row.confidence);
-  if (dir === "up") {
-    if (prob >= 0.65 && conf >= 0.35) return { label: "Strong Buy",  cls: "sig--strong-buy"  };
-    if (prob >= 0.55)                 return { label: "Buy",         cls: "sig--buy"         };
-    return                                   { label: "Watch",       cls: "sig--watch"       };
-  }
-  if (dir === "down") {
-    if (prob <= 0.38 && conf >= 0.3)  return { label: "Strong Sell", cls: "sig--strong-sell" };
-    if (prob <= 0.46)                 return { label: "Sell",        cls: "sig--sell"        };
-    return                                   { label: "Watch",       cls: "sig--watch"       };
-  }
-  return { label: "Watch", cls: "sig--watch" };
+  if (row.direction === "up") return { label: "Up score", cls: "sig--buy" };
+  if (row.direction === "down") return { label: "Down score", cls: "sig--sell" };
+  return { label: "Unavailable", cls: "sig--watch" };
 }
 
 /* ============================================================================
@@ -1122,14 +1107,10 @@ function renderSentimentTable() {
   </tr>`).join("");
 
   tbody.innerHTML = rows.map(r => {
-    const signal = r.signal || "Watch";
     const prob   = toNum(r.prob_up);
     const conf   = toNum(r.confidence);
     const isUp   = (r.direction || "").toUpperCase() === "UP";
-    const isBuy  = signal.toLowerCase().includes("buy");
-    const isSell = signal.toLowerCase().includes("sell");
-    const sigCls = isBuy   ? "sig--strong-buy"
-                 : isSell  ? "sig--strong-sell" : "sig--watch";
+    const sig = signalLabel({ direction: (r.direction || "").toLowerCase() });
     const days   = daysUntil(r.pred_date);
     // Snap feature values from snapshot
     const snap   = state.sentimentSnapshot[(r.ticker || "").toUpperCase()];
@@ -1140,7 +1121,7 @@ function renderSentimentTable() {
       <td class="mono">${esc(r.date || "–")}</td>
       <td class="mono">${esc(r.pred_date || "–")}${days ? `<span class="days-badge ${days.cls}">${days.text}</span>` : ""}</td>
       <td><span class="pill pill--${isUp ? "up" : "down"}">${isUp ? "▲ Up" : "▼ Down"}</span></td>
-      <td><span class="sig-label ${sigCls}">${esc(signal)}</span></td>
+      <td><span class="sig-label ${sig.cls}">${esc(sig.label)}</span></td>
       <td class="${isUp ? "prob-up" : "prob-down"}">${isNaN(prob) ? "–" : (prob*100).toFixed(1)+"%"}</td>
       <td>
         <span class="${isNaN(vader) ? "" : vader >= 0 ? "prob-up" : "prob-down"}">
@@ -1256,7 +1237,7 @@ window.addEventListener("resize", () => {
    ============================================================================ */
 document.getElementById("refreshBtn").addEventListener("click", () => {
   loadAll();
-  updateWatchlist();
+  updateOpportunityWatchlist();
   loadEvaluationHistory();
 });
 document.getElementById("exportBtn").addEventListener("click", exportPredictionsCSV);
@@ -1265,5 +1246,4 @@ document.getElementById("exportBtn").addEventListener("click", exportPredictions
    BOOT
    ============================================================================ */
 loadAll();
-updateWatchlist();
 loadEvaluationHistory();

@@ -13,6 +13,11 @@ logger = logging.getLogger(__name__)
 NEWS_WINDOW_DAYS = 7
 
 
+def score_headlines(headlines: list[str]):
+    """Score cleaned headlines with the active sentiment backend."""
+    return score_vader([clean_headline(title) for title in headlines])
+
+
 def recent_sentiment(ticker: str) -> dict:
     """Score recent, timestamped Yahoo headlines for a ticker using VADER."""
     ticker = normalize_yahoo_ticker(ticker)
@@ -63,8 +68,12 @@ def recent_sentiment(ticker: str) -> dict:
     if not headlines:
         raise ValueError(f"No timestamped Yahoo Finance headlines in the past {NEWS_WINDOW_DAYS} days for {ticker}.")
 
-    scores = score_vader([clean_headline(title) for title, _ in headlines])
+    scores = score_headlines([title for title, _ in headlines])
     mean = float(scores["vader_compound"].mean())
+    midpoint = now - timedelta(days=NEWS_WINDOW_DAYS / 2)
+    newer = [float(scores["vader_compound"].iloc[i]) for i, (_, timestamp) in enumerate(headlines) if timestamp >= midpoint]
+    older = [float(scores["vader_compound"].iloc[i]) for i, (_, timestamp) in enumerate(headlines) if timestamp < midpoint]
+    change = sum(newer) / len(newer) - sum(older) / len(older) if newer and older else None
     return {
         "ticker": ticker,
         "headline_count": len(headlines),
@@ -73,4 +82,10 @@ def recent_sentiment(ticker: str) -> dict:
         "fetched_at": now.isoformat(),
         "score": mean,
         "sentiment": "positive" if mean >= 0.05 else "negative" if mean <= -0.05 else "neutral",
+        "trend": (
+            "unavailable" if change is None else "improving" if change >= 0.05
+            else "declining" if change <= -0.05 else "stable"
+        ),
+        "trend_change": change,
+        "scorer": "VADER",
     }
