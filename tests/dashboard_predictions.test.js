@@ -237,3 +237,43 @@ test("a queued refresh discards results from the previous watchlist", async () =
   assert.match(app.el("predsBody").innerHTML, /RPRX/);
   assert.doesNotMatch(app.el("predsBody").innerHTML, /AMZN/);
 });
+
+test("batch history sorts valid dates and reports records excluded from the chart", () => {
+  const app = dashboard();
+  app.run(`
+    state.metrics = [
+      {date: "2026-03-010", accuracy: "0.58"},
+      {date: "2026-03-09", accuracy: "0.57"},
+      {date: "2026-03-06", accuracy: "0.54"},
+      {date: "2026-02-29", accuracy: "0.5"},
+      {date: "2026-03-08", accuracy: "1.5"},
+    ];
+    drawBarChart = (canvas, data, labels) => { globalThis.bars = {data, labels}; };
+    renderMetricsTable();
+    renderAccuracyChart();
+  `);
+  assert.deepEqual(Array.from(app.run("bars.labels")), ["2026-03-06", "2026-03-09"]);
+  assert.deepEqual(Array.from(app.run("bars.data")), [0.54, 0.57]);
+  const html = app.el("metricsBody").innerHTML;
+  assert.ok(html.indexOf("2026-03-09") < html.indexOf("2026-03-06"));
+  assert.ok(html.indexOf("2026-03-06") < html.indexOf("Invalid date: 2026-03-010"));
+  assert.match(html, /Invalid date: 2026-02-29/);
+  assert.match(html, /Invalid: 1\.5/);
+  assert.match(app.el("batchHistoryStatus").textContent, /3 excluded/);
+  assert.match(app.el("batchHistoryStatus").textContent, /2 records have an invalid/);
+});
+
+test("batch accuracy chart uses a zero-to-one-hundred percent axis", () => {
+  const app = dashboard();
+  const labels = [];
+  const ctx = {
+    scale() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    fill() {}, quadraticCurveTo() {}, closePath() {}, setLineDash() {},
+    fillText(label) { labels.push(label); },
+  };
+  const canvas = app.el("accuracyChart");
+  canvas.getContext = () => ctx;
+  canvas.getBoundingClientRect = () => ({width: 800, height: 200});
+  app.run("drawBarChart(document.getElementById('accuracyChart'), [0.58], ['2026-03-09'], '#000', 0.5)");
+  assert.deepEqual(labels.slice(0, 5), ["0%", "25%", "50%", "75%", "100%"]);
+});

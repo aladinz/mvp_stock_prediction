@@ -421,10 +421,15 @@
           <button class="btn btn--ghost" id="evaluationNext" type="button" disabled>Next</button>
         </div>
         <h3>Historical batch-model evaluations</h3>
-        <p style="font-size:12px;color:var(--text-muted)">Saved separately from the interactive models. These older results may be stale and are not directly comparable.</p>
+        <p style="font-size:12px;color:var(--text-muted)">
+          Saved separately from the interactive models. These older results may be stale and are not directly comparable.
+          The chart shows up to 20 valid records in chronological order, on a 0–100% scale; the dashed line is 50%.
+          Invalid dates or accuracy values remain in the table but are excluded from the chart.
+        </p>
+        <p id="batchHistoryStatus" role="status" style="font-size:12px;color:var(--text-muted)">Loading batch history…</p>
         <div class="chart-wrap chart-wrap--sm" style="margin: 1.5rem 0;">
           <canvas id="accuracyChart" role="img" aria-label="Historical batch accuracy over time bar chart"></canvas>
-          <div class="chart-empty hidden" id="accuracyEmpty">No batch accuracy history yet.</div>
+          <div class="chart-empty hidden" id="accuracyEmpty">No valid batch accuracy records to chart.</div>
         </div>
         <div class="table-wrap" role="region" aria-label="Historical batch evaluation history" tabindex="0">
           <table class="table" id="metricsTable">
@@ -458,6 +463,6 @@
   <!-- ── TOAST ────────────────────────────────────────────────────────────── -->
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
-  <script src="app.js?v=current-cards-1"></script>
+  <script src="app.js?v=batch-history-1"></script>
 </body>
 </html>

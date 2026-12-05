@@ -217,6 +217,10 @@ ticker and horizon or page through older runs. These are evaluations of the
 pre-refit holdout model, not the realized accuracy of future forecasts; each
 refresh can add another run. Existing batch-model evaluations remain separate.
 Headline tone scores are not price forecasts and have no directional evaluation.
+The historical batch table orders valid ISO dates newest first and flags
+invalid dates without changing the saved records. Its accuracy chart plots
+up to 20 valid dated records on a 0–100% scale, with a 50% reference line;
+records with invalid dates or accuracy values are excluded and counted.
 
 The selected-ticker model performance and backtest cards update whenever the
 selected forecast is calculated. The first successful watchlist forecast is

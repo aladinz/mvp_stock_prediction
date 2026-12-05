@@ -680,10 +680,30 @@ function renderMetricsGrid() {
    ACCURACY HISTORY BAR CHART
    ============================================================================ */
 
+function validBatchDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+function batchAccuracy(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return NaN;
+  const accuracy = Number(value);
+  return Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 1 ? accuracy : NaN;
+}
+
+function batchHistory() {
+  const dated = state.metrics.filter(row => validBatchDate(row.date))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const invalidDates = state.metrics.filter(row => !validBatchDate(row.date));
+  const chartable = dated.filter(row => !isNaN(batchAccuracy(row.accuracy)));
+  return { dated, invalidDates, chartable, excluded: state.metrics.length - chartable.length };
+}
+
 function renderAccuracyChart() {
   const canvas = document.getElementById("accuracyChart");
   const empty  = document.getElementById("accuracyEmpty");
-  const rows   = state.metrics.slice(-20); // last 20 runs
+  const rows   = batchHistory().chartable.slice(-20);
 
   if (!rows.length) {
     canvas.classList.add("hidden");
@@ -694,8 +714,8 @@ function renderAccuracyChart() {
   canvas.classList.remove("hidden");
   empty.classList.add("hidden");
 
-  const data   = rows.map(r => toNum(r.accuracy));
-  const labels = rows.map(r => r.date ? r.date.slice(5) : ""); // MM-DD
+  const data   = rows.map(r => batchAccuracy(r.accuracy));
+  const labels = rows.map(r => r.date);
 
   drawBarChart(canvas, data, labels, "#4f8ef7", 0.5);
 }
@@ -808,7 +828,12 @@ function renderGauge() {
 
 function renderMetricsTable() {
   const tbody = document.getElementById("metricsBody");
-  const rows  = [...state.metrics].reverse(); // latest first
+  const status = document.getElementById("batchHistoryStatus");
+  const history = batchHistory();
+  const rows = [...history.dated].reverse().concat(history.invalidDates);
+  status.textContent = `${history.chartable.length} valid dated accuracy records; ` +
+    `${history.excluded} excluded from the chart for an invalid date or accuracy. ` +
+    `${history.invalidDates.length} ${history.invalidDates.length === 1 ? "record has" : "records have"} an invalid or missing date.`;
 
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="7" class="table__empty">No evaluation history yet. Run the pipeline to generate metrics.</td></tr>`;
@@ -816,11 +841,13 @@ function renderMetricsTable() {
   }
 
   tbody.innerHTML = rows.map(r => {
-    const acc = toNum(r.accuracy), auc = toNum(r.auc_roc);
+    const acc = batchAccuracy(r.accuracy), auc = toNum(r.auc_roc);
+    const date = validBatchDate(r.date) ? esc(r.date) : `Invalid date: ${esc(r.date || "missing")}`;
+    const accuracy = isNaN(acc) ? `Invalid: ${esc(r.accuracy || "missing")}` : pct(acc);
     return `
       <tr>
-        <td class="mono">${esc(r.date || "–")}</td>
-        <td class="mono" ${colorAttr(acc, 0.56, 0.51)}>${isNaN(acc) ? "–" : pct(r.accuracy)}</td>
+        <td class="mono">${date}</td>
+        <td class="mono" ${colorAttr(acc, 0.56, 0.51)}>${accuracy}</td>
         <td class="mono" ${colorAttr(toNum(r.precision), 0.56, 0.51)}>${isNaN(toNum(r.precision)) ? "–" : pct(r.precision)}</td>
         <td class="mono" ${colorAttr(toNum(r.recall), 0.56, 0.51)}>${isNaN(toNum(r.recall)) ? "–" : pct(r.recall)}</td>
         <td class="mono" ${colorAttr(toNum(r.f1), 0.56, 0.51)}>${isNaN(toNum(r.f1)) ? "–" : toNum(r.f1).toFixed(3)}</td>
@@ -853,10 +880,7 @@ function drawBarChart(canvas, data, labels, color, baseline = 0) {
 
   ctx.clearRect(0, 0, W, H);
 
-  const minV = Math.min(baseline - 0.05, ...data);
-  const maxV = Math.max(baseline + 0.05, ...data);
-  const range = maxV - minV || 1;
-  const yPos = v => PAD_T + chartH - ((v - minV) / range) * chartH;
+  const yPos = v => PAD_T + chartH * (1 - v);
 
   const n = data.length;
   const barW = Math.max(2, (chartW / n) - 3);
@@ -867,20 +891,20 @@ function drawBarChart(canvas, data, labels, color, baseline = 0) {
   [0, 0.25, 0.5, 0.75, 1].forEach(t => {
     const y = PAD_T + (1 - t) * chartH;
     ctx.beginPath(); ctx.moveTo(PAD_L, y); ctx.lineTo(PAD_L + chartW, y); ctx.stroke();
-    const val = minV + t * range;
     ctx.fillStyle = "rgba(139,147,168,0.6)";
     ctx.font = "10px sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    ctx.fillText((val * 100).toFixed(0) + "%", PAD_L - 4, y);
+    ctx.fillText((t * 100).toFixed(0) + "%", PAD_L - 4, y);
   });
 
   // Bars
   data.forEach((v, i) => {
     const x   = PAD_L + i * (chartW / n) + ((chartW / n) - barW) / 2;
-    const y0  = yPos(baseline);
+    const y0  = yPos(0);
     const y1  = yPos(v);
-    const top = Math.min(y0, y1), h = Math.abs(y0 - y1) || 1;
+    const top = Math.min(y0, y1), h = Math.abs(y0 - y1);
+    if (!h) return;
     ctx.fillStyle = v >= baseline ? color : "#f87171";
     ctx.beginPath();
     roundRect(ctx, x, top, barW, h, 3);
@@ -902,7 +926,7 @@ function drawBarChart(canvas, data, labels, color, baseline = 0) {
   ctx.font = "9px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const labelStep = Math.ceil(n / 6);
+  const labelStep = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(chartW / 85))));
   for (let i = 0; i < n; i += labelStep) {
     const x = PAD_L + i * (chartW / n) + (chartW / n) / 2;
     ctx.fillText(labels[i] || "", x, PAD_T + chartH + 5);
