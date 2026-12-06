@@ -14,6 +14,7 @@ build/
 
 # Virtual environment
 .venv/
+.venv-*/
 venv/
 
 # Keep dashboard output CSVs (needed for the live dashboard)

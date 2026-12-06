@@ -180,6 +180,11 @@ dashboard server are separate processes. If the browser reports a refused
 connection, check that the server command is still running. Serve the dashboard
 over HTTP rather than opening the HTML file directly so it can load its CSV data.
 
+On Windows, a desktop shortcut can launch the dashboard directly with the
+repository's virtual-environment interpreter. The shortcut's target uses
+`<repo>\.venv-2\Scripts\python.exe` with `start_dashboard.py` as its argument and
+the repository root as its working directory.
+
 The interactive dashboard requires `start_dashboard.py`, not a generic static
 server. It reads `stock_prediction_list.txt` and automatically ranks the
 watchlist on opening or refresh. Choose a 5-, 10-, or 21-trading-day horizon
