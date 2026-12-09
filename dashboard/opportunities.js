@@ -129,27 +129,6 @@ function renderCandidate(row) {
   updateTradeValidationCandidate(row);
 }
 
-async function loadOpportunityHistory() {
-  try {
-    const data = await opportunityJSON("./api/opportunity-history");
-    const summary = data.summary;
-    opportunityEl("opportunityPerformanceStatus").textContent =
-      `${summary.samples} completed scored snapshots across all horizons; outcomes overlap and are not portfolio returns.`;
-    const metrics = [
-      ["Profit Factor", opportunityNumber(summary.profit_factor)],
-      ["Average Gain", opportunityPercent(summary.average_gain)], ["Average Loss", opportunityPercent(summary.average_loss)],
-      ["Expected Value", opportunityPercent(summary.expected_value)], ["Win Rate", opportunityPercent(summary.win_rate)],
-      ["Sharpe Ratio", "Unavailable"], ["Max Drawdown", "Unavailable"],
-      ["Average Holding Period", summary.average_holding_period == null ? "Unavailable" : `${opportunityNumber(summary.average_holding_period)} sessions`],
-    ];
-    opportunityEl("opportunityMetrics").innerHTML = metrics.map(([label, value]) =>
-      `<div class="metric-card"><div class="metric-card__label">${esc(label)}</div><div class="metric-card__value">${esc(value)}</div></div>`
-    ).join("");
-  } catch (error) {
-    opportunityEl("opportunityPerformanceStatus").textContent = `Could not load outcomes: ${error.message}`;
-  }
-}
-
 async function updateOpportunityWatchlist() {
   if (opportunityRun) {
     opportunityRefreshRequested = true;
@@ -236,7 +215,7 @@ async function updateOpportunityWatchlist() {
             renderCandidate(candidate);
           }
         }
-        await Promise.all([loadOpportunityHistory(), loadEvaluationHistory()]);
+        await loadEvaluationHistory();
       }
     } catch (error) {
       opportunityEl("marketRegime").textContent = `Market data unavailable: ${error.message}`;
@@ -289,7 +268,7 @@ opportunityEl("candidateForm").addEventListener("submit", async event => {
       renderSentimentHeatmap();
       renderOpportunities();
     }
-    await Promise.all([loadOpportunityHistory(), loadEvaluationHistory()]);
+    await loadEvaluationHistory();
   } catch (error) {
     clearV3Candidate(`Ticker analysis failed: ${error.message}`);
   } finally {
@@ -298,5 +277,4 @@ opportunityEl("candidateForm").addEventListener("submit", async event => {
   }
 });
 
-loadOpportunityHistory();
 updateOpportunityWatchlist();

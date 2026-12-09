@@ -1444,6 +1444,176 @@ button.desk-card:focus-visible {
   font-weight: 650;
 }
 
+.coach-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 14px;
+  padding: 18px 20px;
+  border: 1px solid;
+  border-radius: 12px;
+}
+
+.coach-verdict h3 {
+  margin-top: 3px;
+  color: var(--text-primary);
+  font-size: 18px;
+}
+
+.coach-verdict > strong {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.coach-verdict--bullish {
+  border-color: rgba(67, 214, 163, 0.35);
+  background: rgba(67, 214, 163, 0.08);
+}
+
+.coach-verdict--bullish > strong {
+  color: var(--accent-up);
+}
+
+.coach-verdict--neutral {
+  border-color: rgba(245, 189, 87, 0.35);
+  background: rgba(245, 189, 87, 0.08);
+}
+
+.coach-verdict--neutral > strong {
+  color: var(--accent-warn);
+}
+
+.coach-verdict--bearish {
+  border-color: rgba(255, 124, 139, 0.35);
+  background: rgba(255, 124, 139, 0.07);
+}
+
+.coach-verdict--bearish > strong {
+  color: var(--accent-down);
+}
+
+.coach-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.coach-list {
+  padding: 16px 18px;
+  border: 1px solid;
+  border-radius: 12px;
+}
+
+.coach-list--strength {
+  border-color: rgba(67, 214, 163, 0.26);
+  background: rgba(67, 214, 163, 0.055);
+}
+
+.coach-list--strength h4 {
+  color: var(--accent-up);
+}
+
+.coach-list--risk {
+  border-color: rgba(255, 124, 139, 0.26);
+  background: rgba(255, 124, 139, 0.05);
+}
+
+.coach-list--risk h4 {
+  color: var(--accent-down);
+}
+
+.coach-list h4,
+.coach-history h4 {
+  font-size: 13px;
+}
+
+.coach-list ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.coach-plan {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid rgba(91, 156, 246, 0.24);
+  border-radius: 12px;
+  background: rgba(91, 156, 246, 0.07);
+}
+
+.coach-plan > span {
+  color: #9bc2ff;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.coach-plan p {
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.coach-history {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.coach-history h4 {
+  margin-bottom: 10px;
+  color: var(--text-primary);
+}
+
+.coach-evidence {
+  padding: 15px 17px;
+  border: 1px solid rgba(170, 196, 226, 0.11);
+  border-radius: 11px;
+  background: rgba(5, 15, 24, 0.42);
+}
+
+.coach-evidence__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.coach-evidence__head span,
+.coach-evidence p {
+  color: var(--text-muted);
+}
+
+.coach-evidence__bar {
+  height: 5px;
+  margin: 12px 0;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.coach-evidence__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-warn), var(--accent));
+}
+
+.coach-evidence p {
+  font-size: 11px;
+}
+
 .input,
 .holding-form input,
 .holding-form select,
@@ -1660,6 +1830,18 @@ details#quantResearch[open] > summary {
 }
 
 @media (max-width: 720px) {
+  .coach-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .coach-verdict {
+    align-items: flex-start;
+  }
+
+  .coach-verdict > strong {
+    font-size: 18px;
+  }
+
   .nav__inner {
     height: 64px;
   }

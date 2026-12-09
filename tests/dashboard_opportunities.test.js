@@ -39,7 +39,7 @@ function dashboard(responses) {
     loadMarketIntelligence() {}, loadPortfolio() {},
   });
   const source = fs.readFileSync(path.join(__dirname, "..", "dashboard", "opportunities.js"), "utf8")
-    .replace(/loadOpportunityHistory\(\);\s*updateOpportunityWatchlist\(\);\s*$/, "");
+    .replace(/updateOpportunityWatchlist\(\);\s*$/, "");
   vm.runInContext(source, context);
   vm.runInContext(`renderCandidate = row => { document.getElementById("autoSelected").textContent = row.ticker; }`, context);
   return { elements, run: code => vm.runInContext(code, context), el: id => document.getElementById(id) };
@@ -87,7 +87,6 @@ test("watchlist uses one market snapshot and surfaces individual failures", asyn
   await app.run("updateOpportunityWatchlist()");
   assert.match(app.el("opportunityStatus").textContent, /1 ranked, 1 unranked/);
   assert.match(app.el("rankingBody").innerHTML, /Price unavailable/);
-  assert.match(app.el("opportunityMetrics").innerHTML, /Sharpe Ratio.*Unavailable/);
   assert.deepEqual(requests.filter(item => item.body).map(item => item.body.market_snapshot), ["one", "one"]);
   assert.deepEqual(requests.filter(item => item.body).map(item => item.body.horizon), [5, 5]);
   assert.equal(app.el("autoSelected").textContent, "GOOD");

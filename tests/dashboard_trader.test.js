@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function dashboard(portfolio = null) {
+function dashboard() {
   const elements = new Map();
   const document = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
@@ -16,10 +16,8 @@ function dashboard(portfolio = null) {
   const context = vm.createContext({
     document, activeCandidate: null, opportunityMarket: null, clearTradeValidation() {},
     esc: value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;"),
-    opportunityJSON: async () => portfolio,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "dashboard", "trader.js"), "utf8"), context);
-  if (!portfolio) vm.runInContext("loadPortfolio = async () => {}", context);
   return { run: code => vm.runInContext(code, context), el: id => document.getElementById(id) };
 }
 
@@ -45,7 +43,9 @@ test("decision panel displays four outlooks, score risk adjustment and setup", (
   assert.match(app.el("predictionOutlook").innerHTML, /1-day outlook.*5-day outlook.*10-day outlook.*21-day outlook/);
   assert.match(app.el("tradeSetup").innerHTML, /10 calendar days.*Moderate earnings risk/);
   assert.match(app.el("scoreExplanation").innerHTML, /Sentiment.*5.00 \/ 5.*ATR adjustment: -7.00/);
-  assert.match(app.el("coachInsight").textContent, /at least 20 required/);
+  assert.match(app.el("coachInsight").innerHTML, /TEST · Watch list/);
+  assert.match(app.el("coachInsight").innerHTML, /Next action.*reference trigger zone/);
+  assert.match(app.el("coachInsight").innerHTML, /3 \/ 20 comparable outcomes/);
   app.run(`clearV3Candidate("Refreshing")`);
   assert.equal(app.el("tradeSetup").textContent, "Refreshing");
   assert.equal(app.el("predictionOutlook").textContent, "Refreshing");
@@ -130,5 +130,7 @@ test("available coach statistics are displayed and dynamic text is escaped", () 
   app.run(`renderV3Candidate(${JSON.stringify(candidate)})`);
   assert.match(app.el("tradeSetup").innerHTML, /&lt;TEST&gt;.*ATR-derived levels are not positive/);
   assert.match(app.el("decisionSummary").innerHTML, /&lt;unsafe&gt;/);
-  assert.match(app.el("coachInsight").innerHTML, /Matching prior snapshots.*20.*Win rate.*60.00%.*BULL.*BEAR/);
+  assert.match(app.el("coachInsight").innerHTML, /Comparable outcomes.*20.*Historical win rate.*60.00%.*Average gain.*4.00%.*Average loss.*-2.00%/);
+  assert.match(app.el("coachInsight").innerHTML, /Historical matches use the same horizon, regime and score group/);
+  assert.match(app.el("coachInsight").innerHTML, /&lt;TEST&gt;/);
 });

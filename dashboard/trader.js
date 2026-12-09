@@ -45,6 +45,73 @@ function reviewAction(score) {
   return score >= 65 ? "Review for entry" : score >= 55 ? "Watch list" : "Monitor";
 }
 
+function renderCoachInsight(candidate) {
+  const factors = candidate.factors || {};
+  const decision = candidate.decision || {};
+  const coach = candidate.coach;
+  const setup = decision.setup;
+  const score = candidate.trade_score;
+  const earnings = earningsInfo(candidate);
+  const volatility = volatilityRisk(factors.atr_fraction);
+  const strengths = [];
+  const watchouts = [];
+  if (factors.trend_score >= 60) strengths.push("Trend quality is supportive.");
+  if (factors.relative_strength === "Outperformer") strengths.push("Relative strength is leading its benchmark set.");
+  if (candidate.sentiment?.sentiment === "positive") strengths.push("Recent headline tone is positive.");
+  if (score?.score >= 65) strengths.push("The setup score clears the review threshold.");
+  if (decision.agreement_count >= 3) strengths.push(`${decision.agreement_count}/4 forecast horizons agree.`);
+  if (factors.trend_score < 50) watchouts.push("Trend quality is below a constructive threshold.");
+  if (factors.relative_strength === "Underperformer") watchouts.push("Relative strength is lagging SPY or QQQ.");
+  if (candidate.sentiment?.sentiment === "negative") watchouts.push("Recent headline tone is negative.");
+  if (candidate.sentiment?.error) watchouts.push("Sentiment is unavailable, so one scoring input is missing.");
+  if (candidate.market?.regime && ["BEAR", "RISK OFF"].includes(String(candidate.market.regime).toUpperCase()))
+    watchouts.push("The current market regime is defensive.");
+  if (volatility === "High") watchouts.push("ATR implies elevated position and gap risk.");
+  if (earnings.risk === "High") watchouts.push("Earnings risk is inside the next seven days.");
+  if (earnings.risk === "Moderate") watchouts.push("Earnings risk falls inside the next three weeks.");
+  if (!strengths.length) strengths.push("No strong positive setup factors are currently confirmed.");
+  if (!watchouts.length) watchouts.push("No major heuristic warning is present; verify liquidity and the chart trigger.");
+
+  const verdict = score ? reviewAction(score.score) : "Wait for complete inputs";
+  const verdictTone = !score || score.score < 55 ? "bearish" : score.score < 65 ? "neutral" : "bullish";
+  const plan = !score ? "Do not rank this setup until the missing inputs are available." :
+    score.score < 55 ? "Keep this ticker on observation. Wait for stronger trend or relative-strength confirmation." :
+    setup ? `Use ${v3Num(setup.entry_low)}–${v3Num(setup.entry_high)} as a reference trigger zone, ` +
+      `${v3Num(setup.stop)} as the invalidation level, and ${v3Num(setup.target_1)} as the first review target. ` +
+      "Confirm the pattern and volume before assigning risk." :
+    "Wait for valid ATR-derived levels and confirm the chart trigger before planning a trade.";
+  const history = coach?.available
+    ? insightGrid([
+        insightItem("Comparable outcomes", coach.samples),
+        insightItem("Historical win rate", v3Pct(coach.win_rate)),
+        insightItem("Average gain", v3Pct(coach.average_gain)),
+        insightItem("Average loss", v3Pct(coach.average_loss)),
+      ]) +
+      `<div class="insight-note">Historical matches use the same horizon, regime and score group. Results can overlap and are not calibrated odds.</div>`
+    : `<div class="coach-evidence"><div class="coach-evidence__head">` +
+      `<strong>Evidence building</strong><span>${Number.isFinite(coach?.samples) ? coach.samples : 0} / 20 comparable outcomes</span></div>` +
+      `<div class="coach-evidence__bar" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, (coach?.samples || 0) / 20 * 100))}%"></span></div>` +
+      `<p>Use the live setup checks now. Historical coaching becomes available after 20 completed comparable outcomes.</p></div>`;
+
+  v3El("coachInsight").innerHTML =
+    `<div class="coach-verdict coach-verdict--${verdictTone}">` +
+      `<div><span class="analysis-kicker">Swing setup coach</span><h3>${v3Text(candidate.ticker)} · ${v3Text(verdict)}</h3></div>` +
+      `<strong>${score ? `${v3Num(score.score, 1)} / 100` : "Unranked"}</strong></div>` +
+    insightGrid([
+      insightItem("Setup quality", score ? `${score.classification} · ${v3Num(score.score, 1)}` : "Unranked"),
+      insightItem("Market fit", candidate.market?.regime || "Unavailable"),
+      insightItem("Horizon alignment", `${v3Text(decision.agreement_count || 0)}/4 ${v3Text(decision.agreement_direction || "mixed")}`),
+      insightItem("Risk flag", `${volatility} volatility · ${earnings.risk || "Unknown"} earnings risk`),
+    ]) +
+    `<div class="coach-columns"><div class="coach-list coach-list--strength"><h4>What supports the setup</h4>` +
+      `<ul>${strengths.map(item => `<li>${v3Text(item)}</li>`).join("")}</ul></div>` +
+      `<div class="coach-list coach-list--risk"><h4>What needs attention</h4>` +
+      `<ul>${watchouts.map(item => `<li>${v3Text(item)}</li>`).join("")}</ul></div></div>` +
+    `<div class="coach-plan"><span>Next action</span><p>${v3Text(plan)}</p></div>` +
+    `<div class="coach-history"><h4>Historical context</h4>${history}</div>` +
+    `<p class="validation-verdict__note">Decision support, not a trade recommendation. Verify price, volume, earnings, and risk independently.</p>`;
+}
+
 function clearV3Candidate(message) {
   activeCandidate = null;
   clearTradeValidation();
@@ -240,22 +307,7 @@ function renderV3Candidate(candidate) {
       insightItem("ATR volatility", volatilityRisk(candidate.factors.atr_fraction)),
       insightItem("Earnings", earnings.text),
     ]);
-  const coach = candidate.coach;
-  if (!coach || !coach.available) {
-    v3El("coachInsight").textContent = !coach ? "Historical comparison unavailable." :
-      `Not enough historical observations yet (${coach.samples}; at least 20 required). Matches use the same horizon, regime and score group.`;
-  } else {
-    v3El("coachInsight").innerHTML = insightGrid([
-      insightItem("Matching prior snapshots", coach.samples),
-      insightItem("Win rate", v3Pct(coach.win_rate)),
-      insightItem("Average gain", v3Pct(coach.average_gain)),
-      insightItem("Average loss", v3Pct(coach.average_loss)),
-      insightItem("Best regime", coach.best_regime ? coach.best_regime.regime : "Unavailable"),
-      insightItem("Worst regime", coach.worst_regime ? coach.worst_regime.regime : "Unavailable"),
-    ]) + `<div class="insight-note">Same horizon, regime and score group; results are observational, not calibrated confidence. ` +
-      (coach.best_regime ? `Regimes are compared by mean outcome with at least 20 snapshots per regime.` :
-        `Best/worst regime unavailable; at least two regimes need 20 snapshots each.`) + `</div>`;
-  }
+  renderCoachInsight(candidate);
 }
 
 v3El("quantResearch").addEventListener("toggle", () => {
