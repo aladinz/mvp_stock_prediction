@@ -338,25 +338,6 @@
       </div>
     </section>
 
-    <section class="section" aria-label="Snapshot outcomes history">
-      <div class="panel">
-        <div class="panel__head">
-          <h2 class="panel__title"><span class="panel__title-icon">🕓</span>Snapshot Outcomes</h2>
-        </div>
-        <p style="font-size:12px;color:var(--text-muted)">Snapshots are recorded as generated and mature only when entry and exit opens are observed. Score buckets are empirical groups, not calibrated probabilities. Missing sectors and unsupported exchanges remain explicit.</p>
-        <a class="btn btn--ghost" href="./api/opportunity-export">Export AI Coach CSV</a>
-        <p id="opportunityHistoryStatus" role="status">Loading snapshot history…</p>
-        <div id="opportunityGroups" style="font-size:12px;color:var(--text-muted)"></div>
-        <h3>Missed Opportunities</h3>
-        <p style="font-size:12px;color:var(--text-muted)">Only high-score snapshots explicitly marked missed appear here; returns may be pending or negative.</p>
-        <div id="missedOpportunities" role="status">Loading…</div>
-        <div class="table-wrap">
-          <table class="table"><thead><tr><th>Recorded</th><th>Ticker</th><th>Horizon</th><th>Score</th><th>Trend</th><th>RS vs SPY</th><th>RS vs QQQ</th><th>Regime</th><th>Sector</th><th>Sentiment</th><th>Model up score</th><th>Outcome</th><th>Net return</th><th>Action</th></tr></thead>
-            <tbody id="opportunityHistoryBody"><tr><td colspan="14">Loading…</td></tr></tbody></table>
-        </div>
-      </div>
-    </section>
-
     <details class="section" id="quantResearch">
       <summary class="panel__title">Advanced Quant Research</summary>
     <section class="section" aria-label="Interactive forecasts">

@@ -145,35 +145,8 @@ async function loadOpportunityHistory() {
     opportunityEl("opportunityMetrics").innerHTML = metrics.map(([label, value]) =>
       `<div class="metric-card"><div class="metric-card__label">${esc(label)}</div><div class="metric-card__value">${esc(value)}</div></div>`
     ).join("");
-    const groupText = (label, rows, key) => `${label}: ` + (rows.length ? rows.map(row =>
-      `${row[key]}: ${row.samples} samples, mean ${opportunityPercent(row.average_return)}, wins ${opportunityPercent(row.win_rate)}`
-    ).join("; ") : "No completed scored snapshots");
-    const setups = rows => rows.length ? rows.map(row => `${row.ticker} ${opportunityPercent(row.net_return)}`).join(", ") : "None";
-    opportunityEl("opportunityGroups").textContent = [
-      groupText("Sector", summary.sectors, "sector"), groupText("Regime", summary.regimes, "regime"),
-      groupText("Score group (empirical)", summary.score_buckets, "classification"),
-      `Best: ${setups(summary.best)}. Worst: ${setups(summary.worst)}.`
-    ].join(" | ");
-    opportunityEl("missedOpportunities").textContent = summary.missed.length ? summary.missed.map(row =>
-      `${row.ticker}: score ${opportunityNumber(row.score)}, ${opportunityPercent(row.net_return)} (${row.outcome_status})`
-    ).join(" · ") : "No high-score snapshots marked missed.";
-    opportunityEl("opportunityHistoryStatus").textContent = `Showing ${data.rows.length} of ${data.total} snapshots; export includes all.`;
-    opportunityEl("opportunityHistoryBody").innerHTML = data.rows.length ? data.rows.map(row =>
-      `<tr><td>${esc(row.recorded_at)}</td><td>${esc(row.ticker)}</td><td>${row.horizon}</td>` +
-      `<td>${opportunityNumber(row.score)}</td><td>${opportunityNumber(row.trend_score)}</td>` +
-      `<td>${opportunityPercent(row.rs_spy)}</td><td>${opportunityPercent(row.rs_qqq)}</td>` +
-      `<td><span${opportunityTone(row.regime)}>${esc(row.regime)}</span></td><td>${esc(row.sector || "Unknown")}</td>` +
-      `<td>${opportunityNumber(row.sentiment)}</td><td>${opportunityPercent(row.model_score)}</td>` +
-      `<td>${esc(row.outcome_status)}</td><td>${opportunityPercent(row.net_return)}</td>` +
-      `<td><select aria-label="Action for ${esc(row.ticker)} snapshot ${row.id}" data-snapshot-action="${row.id}">` +
-      ["undecided", "entered", "missed"].map(action => `<option value="${action}"${row.action === action ? " selected" : ""}>${action}</option>`).join("") +
-      `</select></td></tr>`
-    ).join("") : `<tr><td colspan="14">No snapshots recorded yet.</td></tr>`;
-    renderJournalActions();
   } catch (error) {
     opportunityEl("opportunityPerformanceStatus").textContent = `Could not load outcomes: ${error.message}`;
-    opportunityEl("opportunityHistoryStatus").textContent = `Could not load history: ${error.message}`;
-    opportunityEl("missedOpportunities").textContent = `Could not load missed opportunities: ${error.message}`;
   }
 }
 

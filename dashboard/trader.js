@@ -262,23 +262,6 @@ function renderV3Candidate(candidate) {
   loadPortfolio(candidate);
 }
 
-function renderJournalActions() {
-  v3El("opportunityHistoryBody").querySelectorAll("[data-snapshot-action]").forEach(select =>
-    select.addEventListener("change", async () => {
-      select.disabled = true;
-      try {
-        await opportunityJSON("./api/opportunity-action", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ snapshot_id: Number(select.dataset.snapshotAction), action: select.value }),
-        });
-        await loadOpportunityHistory();
-      } catch (error) {
-        v3El("opportunityHistoryStatus").textContent = `Could not update action: ${error.message}`;
-        select.disabled = false;
-      }
-    }));
-}
-
 async function loadPortfolio(candidate = activeCandidate) {
   const request = ++portfolioRequest;
   const query = candidate ? `?ticker=${encodeURIComponent(candidate.ticker)}&sector=${encodeURIComponent(candidate.metadata.sector || "")}` : "";
