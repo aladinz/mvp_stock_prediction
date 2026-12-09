@@ -21,58 +21,8 @@
   <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Stock Prediction Engine</title>
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
   <style>
-    /* ── FORCED OVERRIDES – bypasses CSS cache ── */
-    .panel {
-      background: linear-gradient(160deg, #1b2840 0%, #131e32 100%) !important;
-      border: 1px solid rgba(79,142,247,0.25) !important;
-      border-top: 3px solid #4f8ef7 !important;
-      box-shadow: 0 4px 32px rgba(0,0,0,0.6) !important;
-    }
-    .panel::before {
-      content: "" !important;
-      position: absolute !important;
-      top: 0; left: 0; right: 0 !important;
-      height: 3px !important;
-      background: linear-gradient(90deg, #4f8ef7, #9d80f5, #4f8ef7) !important;
-      box-shadow: 0 0 16px rgba(79,142,247,0.6) !important;
-    }
-    .metric-item {
-      background: linear-gradient(135deg, #1e2e47 0%, #162035 100%) !important;
-      border: 1px solid rgba(79,142,247,0.22) !important;
-    }
-    .metric-item__label { color: var(--text-muted) !important; }
-    .chart-wrap {
-      background: rgba(5,8,18,0.55) !important;
-      border: 1px solid rgba(79,142,247,0.22) !important;
-    }
-    .table-wrap {
-      border: 1px solid rgba(79,142,247,0.2) !important;
-    }
-    .table thead tr {
-      background: linear-gradient(180deg, rgba(79,142,247,0.12) 0%, rgba(79,142,247,0.05) 100%) !important;
-    }
-    .table th {
-      color: #6aa3ff !important;
-      border-bottom: 1px solid rgba(79,142,247,0.25) !important;
-    }
-    .panel__head { border-bottom: 1px solid rgba(79,142,247,0.15) !important; }
-    .panel__title-icon {
-      background: rgba(79,142,247,0.2) !important;
-      border: 1px solid rgba(79,142,247,0.35) !important;
-    }
-    .section-label__icon {
-      background: rgba(79,142,247,0.2) !important;
-      border: 1px solid rgba(79,142,247,0.3) !important;
-    }
-    .section-label__text { color: var(--text-muted) !important; }
-    .panel__badge {
-      background: rgba(79,142,247,0.1) !important;
-      border-color: rgba(79,142,247,0.25) !important;
-      color: var(--text-muted) !important;
-    }
-
     /* ── Export button ── */
     .btn--export { font-size: 11px; padding: 5px 13px; border-radius: 6px; border: 1px solid rgba(79,142,247,0.3); background: rgba(79,142,247,0.1); color: #6aa3ff; cursor: pointer; font-weight: 600; font-family: var(--font, sans-serif); transition: background 0.2s, border-color 0.2s; }
     .btn--export:hover { background: rgba(79,142,247,0.2); border-color: rgba(79,142,247,0.5); }
@@ -161,6 +111,28 @@
 
   <!-- ── MAIN ─────────────────────────────────────────────────────────────── -->
   <main class="page">
+
+    <section class="dashboard-hero" aria-labelledby="dashboardHeading">
+      <div class="dashboard-hero__copy">
+        <span class="eyebrow"><span class="eyebrow__dot"></span>Decision intelligence workspace</span>
+        <h1 id="dashboardHeading">Market signals, <span>clearly ranked.</span></h1>
+        <p>Review market regime, model forecasts, conviction signals, and risk controls in one focused research desk.</p>
+      </div>
+      <div class="dashboard-hero__meta" aria-label="Dashboard capabilities">
+        <div class="hero-feature">
+          <span class="hero-feature__icon">01</span>
+          <span><strong>Rank</strong>Watchlist opportunities</span>
+        </div>
+        <div class="hero-feature">
+          <span class="hero-feature__icon">02</span>
+          <span><strong>Analyze</strong>Multi-factor context</span>
+        </div>
+        <div class="hero-feature">
+          <span class="hero-feature__icon">03</span>
+          <span><strong>Validate</strong>Risk and trade structure</span>
+        </div>
+      </div>
+    </section>
 
     <section class="section" aria-label="Tonight's action list">
       <div class="panel"><h2 class="panel__title">Tonight's Action List</h2>
