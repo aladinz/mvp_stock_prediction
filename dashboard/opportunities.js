@@ -299,5 +299,4 @@ opportunityEl("candidateForm").addEventListener("submit", async event => {
 });
 
 loadOpportunityHistory();
-loadPortfolio();
 updateOpportunityWatchlist();

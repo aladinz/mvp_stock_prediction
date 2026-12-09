@@ -1,7 +1,5 @@
-/* Informational trader workflow; holdings never leave the local server. */
+/* Informational trader workflow. */
 let marketIntelligence = null;
-let editingHoldingId = null;
-let portfolioRequest = 0;
 
 const v3El = id => document.getElementById(id);
 const v3Pct = value => value == null ? "Unavailable" : `${(value * 100).toFixed(2)}%`;
@@ -53,7 +51,6 @@ function clearV3Candidate(message) {
   for (const id of ["candidateDetails", "predictionOutlook", "tradeSetup", "scoreExplanation", "decisionSummary", "coachInsight"]) {
     v3El(id).textContent = message;
   }
-  loadPortfolio(null);
 }
 
 function clearMarketIntelligence() {
@@ -259,111 +256,11 @@ function renderV3Candidate(candidate) {
       (coach.best_regime ? `Regimes are compared by mean outcome with at least 20 snapshots per regime.` :
         `Best/worst regime unavailable; at least two regimes need 20 snapshots each.`) + `</div>`;
   }
-  loadPortfolio(candidate);
 }
 
-async function loadPortfolio(candidate = activeCandidate) {
-  const request = ++portfolioRequest;
-  const query = candidate ? `?ticker=${encodeURIComponent(candidate.ticker)}&sector=${encodeURIComponent(candidate.metadata.sector || "")}` : "";
-  try {
-    const data = await opportunityJSON(`./api/portfolio${query}`);
-    if (request !== portfolioRequest) return;
-    const c = data.context;
-    const group = rows => rows.length ? rows.map(row => `${row.name}: ${v3Pct(row.fraction)} (${row.level})`).join("; ") : "None";
-    const correlation = c.correlations.length ? c.correlations.map(row =>
-      `${row.left}/${row.right}: ${v3Num(row.correlation)} (${row.samples} days through ${row.as_of})`).join("; ") : "None identified from available local data";
-    const overlap = c.etf_overlaps.length ? c.etf_overlaps.map(row =>
-      `${row.left}/${row.right}: ${row.constituents.join(", ")}`).join("; ") : "None identified from supplied constituents";
-    const candidateContext = candidate ?
-      `Candidate ${candidate.ticker}: ${c.candidate_held ? "already held; " : ""}` +
-      `${c.candidate_sector_exposure ? "existing sector exposure " + c.candidate_sector_exposure.level : "sector exposure unknown or not held"}` +
-      `${c.candidate_etf_overlap.length ? "; present in supplied ETF constituents: " + c.candidate_etf_overlap.join(", ") : ""}. ` +
-      `Diversification impact cannot be quantified without a proposed allocation.` : "";
-    v3El("portfolioStatus").textContent = `${data.holdings.length} locally stored holdings. No broker connection.`;
-    v3El("portfolioSummary").innerHTML = insightGrid([
-      insightItem("Manual sector exposure", group(c.sectors)),
-      insightItem("Industry exposure", group(c.industries)),
-      insightItem("Duplicate tickers", c.duplicates.join(", ") || "None"),
-      insightItem("ETF overlap", overlap),
-      insightItem("High positive correlations", correlation),
-      insightItem("Missing local prices", c.price_data_unavailable.join(", ") || "None"),
-      insightItem("Unassessable pairs", c.correlation_unavailable.length ?
-        c.correlation_unavailable.map(row => `${row.left}/${row.right} (${row.reason})`).join("; ") : "None"),
-    ]) + `<div class="insight-note">ETF constituent coverage may be incomplete. ${v3Text(candidateContext)}</div>`;
-    v3El("holdingsBody").innerHTML = data.holdings.map(row =>
-      `<tr><td>${v3Text(row.ticker)}</td><td>${v3Num(row.shares)}</td><td>${v3Num(row.market_value)}</td>` +
-      `<td>${v3Num(row.cost_basis)}</td><td>${v3Text(row.account_type)}</td><td>${v3Text(row.asset_class)}</td>` +
-      `<td>${v3Text(row.sector || "Unknown")}</td><td>${v3Text(row.industry || "Unknown")}</td><td>${v3Text(row.date_added)}</td>` +
-      `<td><button class="btn btn--ghost" type="button" data-edit-holding="${v3Text(row.id)}">Edit</button> ` +
-      `<button class="btn btn--ghost" type="button" data-delete-holding="${v3Text(row.id)}">Delete</button></td></tr>`
-    ).join("") || `<tr><td colspan="10">No holdings entered.</td></tr>`;
-    v3El("holdingsBody").querySelectorAll("[data-edit-holding]").forEach(button => button.addEventListener("click", () => {
-      const row = data.holdings.find(item => item.id === button.dataset.editHolding);
-      editingHoldingId = row.id;
-      for (const [id, value] of Object.entries({
-        holdingTicker: row.ticker, holdingShares: row.shares, holdingValue: row.market_value,
-        holdingCost: row.cost_basis == null ? "" : row.cost_basis, holdingAccount: row.account_type,
-        holdingClass: row.asset_class, holdingSector: row.sector, holdingIndustry: row.industry,
-        holdingDate: row.date_added, holdingConstituents: row.underlyings.join(", "),
-      })) v3El(id).value = value;
-      v3El("portfolioStatus").textContent = `Editing ${row.ticker}. Save changes or clear the form.`;
-      v3El("holdingForm").querySelector("button").textContent = "Save holding";
-    }));
-    v3El("holdingsBody").querySelectorAll("[data-delete-holding]").forEach(button => button.addEventListener("click", async () => {
-      button.disabled = true;
-      try {
-        await opportunityJSON("./api/portfolio", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ operation: "delete", id: button.dataset.deleteHolding }) });
-        if (editingHoldingId === button.dataset.deleteHolding) resetHoldingForm();
-        await loadPortfolio();
-      } catch (error) {
-        v3El("portfolioStatus").textContent = `Could not delete holding: ${error.message}`;
-        button.disabled = false;
-      }
-    }));
-  } catch (error) {
-    if (request !== portfolioRequest) return;
-    v3El("portfolioStatus").textContent = `Portfolio unavailable: ${error.message}`;
-  }
-}
-
-function resetHoldingForm() {
-  editingHoldingId = null;
-  v3El("holdingForm").reset();
-  v3El("holdingDate").value = new Date().toLocaleDateString("en-CA");
-  v3El("holdingForm").querySelector("button").textContent = "Add holding";
-}
-
-v3El("holdingForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const holding = {
-    ticker: v3El("holdingTicker").value, shares: Number(v3El("holdingShares").value),
-    market_value: Number(v3El("holdingValue").value),
-    cost_basis: v3El("holdingCost").value === "" ? null : Number(v3El("holdingCost").value),
-    account_type: v3El("holdingAccount").value, asset_class: v3El("holdingClass").value,
-    sector: v3El("holdingSector").value, industry: v3El("holdingIndustry").value,
-    date_added: v3El("holdingDate").value,
-    underlyings: v3El("holdingConstituents").value.split(",").map(value => value.trim()).filter(Boolean),
-  };
-  if (editingHoldingId) holding.id = editingHoldingId;
-  const button = event.currentTarget.querySelector("button");
-  button.disabled = true;
-  try {
-    await opportunityJSON("./api/portfolio", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ operation: "save", holding }) });
-    resetHoldingForm();
-    await loadPortfolio();
-  } catch (error) {
-    v3El("portfolioStatus").textContent = `Could not save holding: ${error.message}`;
-  } finally {
-    button.disabled = false;
-  }
-});
-v3El("cancelHoldingEdit").addEventListener("click", resetHoldingForm);
 v3El("quantResearch").addEventListener("toggle", () => {
   if (v3El("quantResearch").open) {
     renderAccuracyChart();
     renderGauge();
   }
 });
-v3El("holdingDate").value = new Date().toLocaleDateString("en-CA");

@@ -597,8 +597,6 @@ body {
 .validation-recommendation p { margin-top: 4px; color: #d2e0f3; font-size: 12px; }
 .validation-recommendation strong { color: #edf5ff; font-size: 13px; }
 .validation-verdict__note { margin-top: 12px; color: #bdcfe7; font-size: 11px; line-height: 1.5; }
-#holdingsBody { font-variant-numeric: tabular-nums; }
-#portfolioSummary:not(:empty) { margin-bottom: 16px; }
 @media (max-width: 480px) {
   .analysis-heading { flex-wrap: wrap; }
   .analysis-search .input, .analysis-search .btn { max-width: none; flex-basis: 100%; }

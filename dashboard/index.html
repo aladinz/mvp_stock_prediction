@@ -304,31 +304,6 @@
       </div>
     </section>
 
-    <section class="section" aria-label="Portfolio awareness">
-      <div class="panel analysis-panel">
-        <div class="analysis-heading"><div><span class="analysis-kicker">Portfolio context</span>
-          <h2 class="panel__title">Portfolio Awareness</h2></div><span class="analysis-tag">Local only</span></div>
-        <p class="analysis-description">Local only. Context, not sizing, rebalancing or trade advice. Correlations use locally cached prices; ETF overlap uses only constituent tickers you enter.</p>
-        <form id="holdingForm" class="holding-form">
-          <label>Ticker <input id="holdingTicker" required maxlength="20" placeholder="CASH for cash"></label>
-          <label>Shares <input id="holdingShares" type="number" min="0" step="any" required></label>
-          <label>Market value <input id="holdingValue" type="number" min="0" step="any" required></label>
-          <label>Cost basis (optional) <input id="holdingCost" type="number" min="0" step="any"></label>
-          <label>Account <select id="holdingAccount"><option>Roth IRA</option><option>Taxable Brokerage</option><option>Cash</option></select></label>
-          <label>Asset class <select id="holdingClass"><option>Individual Stock</option><option>ETF</option><option>Bond ETF</option><option>Gold ETF</option><option>Cash</option></select></label>
-          <label>Sector <input id="holdingSector" maxlength="80" required placeholder="Sector, Unknown or Cash"></label>
-          <label>Industry (optional) <input id="holdingIndustry" maxlength="80"></label>
-          <label>Date added <input id="holdingDate" type="date" required></label>
-          <label>ETF constituents (optional, comma-separated) <input id="holdingConstituents" placeholder="NVDA, AMD"></label>
-          <button class="btn analysis-button" type="submit">Add holding</button>
-          <button class="btn btn--ghost" id="cancelHoldingEdit" type="button">Clear form</button>
-        </form>
-        <p id="portfolioStatus" class="analysis-description" role="status">Loading local portfolio…</p>
-        <div id="portfolioSummary" class="analysis-content"></div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Ticker</th><th>Shares</th><th>Value</th><th>Cost basis</th><th>Account</th><th>Class</th><th>Sector</th><th>Industry</th><th>Added</th><th></th></tr></thead><tbody id="holdingsBody"></tbody></table></div>
-      </div>
-    </section>
-
     <section class="section" aria-label="Backtest performance">
       <div class="panel">
         <h2 class="panel__title">Observed Snapshot Outcomes</h2>

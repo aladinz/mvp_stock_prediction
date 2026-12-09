@@ -39,7 +39,7 @@ function dashboard(responses) {
     loadMarketIntelligence() {}, loadPortfolio() {},
   });
   const source = fs.readFileSync(path.join(__dirname, "..", "dashboard", "opportunities.js"), "utf8")
-    .replace(/loadOpportunityHistory\(\);\s*loadPortfolio\(\);\s*updateOpportunityWatchlist\(\);\s*$/, "");
+    .replace(/loadOpportunityHistory\(\);\s*updateOpportunityWatchlist\(\);\s*$/, "");
   vm.runInContext(source, context);
   vm.runInContext(`renderCandidate = row => { document.getElementById("autoSelected").textContent = row.ticker; }`, context);
   return { elements, run: code => vm.runInContext(code, context), el: id => document.getElementById(id) };

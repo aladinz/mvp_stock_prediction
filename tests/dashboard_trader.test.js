@@ -132,16 +132,3 @@ test("available coach statistics are displayed and dynamic text is escaped", () 
   assert.match(app.el("decisionSummary").innerHTML, /&lt;unsafe&gt;/);
   assert.match(app.el("coachInsight").innerHTML, /Matching prior snapshots.*20.*Win rate.*60.00%.*BULL.*BEAR/);
 });
-
-test("portfolio summary preserves context and escapes holding-derived text", async () => {
-  const portfolio = { holdings: [], context: {
-    sectors: [{ name: "<Sector>", fraction: 0.5, level: "High" }], industries: [], duplicates: [],
-    correlations: [], etf_overlaps: [], candidate_held: false, candidate_sector_exposure: null,
-    candidate_etf_overlap: [], price_data_unavailable: [], correlation_unavailable: [],
-  } };
-  const app = dashboard(portfolio);
-  await app.run("loadPortfolio(null)");
-  assert.match(app.el("portfolioStatus").textContent, /0 locally stored holdings/);
-  assert.match(app.el("portfolioSummary").innerHTML, /Manual sector exposure.*&lt;Sector&gt;: 50.00% \(High\)/);
-  assert.match(app.el("portfolioSummary").innerHTML, /ETF constituent coverage may be incomplete/);
-});
