@@ -18,7 +18,7 @@ const opportunityToneClass = (value, label = "") => {
   }
   if (/\bbearish\b|\bunderperformer\b|\bnegative\b|\brisk[- ]?off\b|\bdown\b|\bno edge\b/.test(text)) return "signal--bearish";
   if (/\bbullish\b|\boutperformer\b|\bpositive\b|\brisk[- ]?on\b|\bup\b/.test(text)) return "signal--bullish";
-  if (/\bneutral\b|\bmixed\b|\bmedium conviction\b|\bwatch\b/.test(text)) return "signal--neutral";
+  if (/\bneutral\b|\bmixed\b|\bmedium conviction\b|\bwatch\b|\bno ranked\b|\bunranked\b|\bunavailable\b/.test(text)) return "signal--neutral";
   return "";
 };
 const opportunityTone = value => {

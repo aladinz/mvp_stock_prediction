@@ -19,7 +19,7 @@ const v3ToneClass = (value, label = "") => {
     return "signal--bearish";
   if (/\bbullish\b|\boutperformer\b|\bpositive\b|\brisk[- ]?on\b|\bup\b|\blow risk\b|\breview for entry\b|\bhigh conviction\b/.test(text))
     return "signal--bullish";
-  if (/\bneutral\b|\bmixed\b|\bmoderate\b|\bmedium conviction\b|\bweak edge\b|\bwatch list\b|\bmonitor\b|\bpending\b/.test(text))
+  if (/\bneutral\b|\bmixed\b|\bmoderate\b|\bmedium conviction\b|\bweak edge\b|\bwatch list\b|\bmonitor\b|\bpending\b|\bno ranked\b|\bunranked\b|\bunavailable\b/.test(text))
     return "signal--neutral";
   return "";
 };
@@ -132,11 +132,13 @@ async function loadMarketIntelligence(market) {
       return card(symbol, label, label === "Bullish" ? "desk-good" : label === "Bearish" ? "desk-risk" : "desk-caution");
     };
     const vixLabel = data.vix < 20 ? "Low" : data.vix < 30 ? "Medium" : "High";
+    const healthTone = data.health_score == null ? "desk-caution" :
+      data.health_score >= 75 ? "desk-good" : data.health_score >= 50 ? "desk-caution" : "desk-risk";
     v3El("marketHealth").innerHTML = [
       ...["SPY", "QQQ", "IWM"].map(index),
       card("VIX", `${v3Num(data.vix)} · ${vixLabel}`, vixLabel === "Low" ? "desk-good vix--low" : vixLabel === "High" ? "desk-risk vix--high" : "desk-caution vix--medium"),
       card("Breadth / advance-decline", "Unavailable", "desk-caution"),
-      card("Health proxy", data.health_score == null ? "Unavailable" : `${data.health_score} / 100`, ""),
+      card("Health proxy", data.health_score == null ? "Unavailable" : `${data.health_score} / 100`, healthTone),
       card("Data date", data.as_of, ""),
     ].join("");
     v3El("sectorLeadership").innerHTML = `<div class="table-wrap"><table class="table"><thead><tr>` +

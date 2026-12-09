@@ -1572,6 +1572,35 @@ form select:focus {
   box-shadow: 0 0 0 4px rgba(91, 156, 246, 0.08);
 }
 
+#actionList li:has(.signal--bullish)::before {
+  background: var(--accent-up);
+  box-shadow: 0 0 0 4px rgba(67, 214, 163, 0.09);
+}
+
+#actionList li:has(.signal--bearish)::before {
+  background: var(--accent-down);
+  box-shadow: 0 0 0 4px rgba(255, 124, 139, 0.09);
+}
+
+#actionList li:has(.signal--neutral)::before {
+  background: var(--accent-warn);
+  box-shadow: 0 0 0 4px rgba(245, 189, 87, 0.09);
+}
+
+.heat-tile--down .heat-tile__sig,
+.heat-tile--down .heat-tile__prob-label {
+  color: var(--accent-down);
+}
+
+.heat-tile--weak .heat-tile__sig,
+.heat-tile--neutral .heat-tile__sig {
+  color: var(--accent-warn);
+}
+
+.heat-tile--up .heat-tile__sig {
+  color: var(--accent-up);
+}
+
 .validation-context,
 .validation-group {
   background: rgba(4, 14, 23, 0.38);
