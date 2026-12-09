@@ -250,7 +250,7 @@ function renderValidationResult(result) {
         `${v3Text(item.status)} · ${item.points === null ? "—" : v3Text(item.points)}/${v3Text(item.maximum)}</span>` +
         `<span class="validation-filter__reason">${v3Text(item.reason)}</span></div>`;
     }).join("")}</div>` +
-    `<section class="validation-verdict" aria-label="Institutional trade verdict">` +
+    `<section class="validation-verdict validation-verdict--${tone}" aria-label="Institutional trade verdict">` +
     `<div class="validation-verdict__heading"><div><span class="analysis-kicker">Decision overview</span>` +
     `<h3>Institutional Trade Verdict</h3></div><span class="validation-verdict__badge validation-verdict__badge--${tone}">${v3Text(verdict)}</span></div>` +
     `<div class="validation-metrics">` +

@@ -559,6 +559,7 @@ body {
 .validation-verdict__badge { padding: 5px 10px; border-radius: 999px; background: rgba(143,167,197,0.14); color: #d7e2f2; font-size: 11px; font-weight: 700; }
 .validation-verdict__badge--review { color: #9aebc4; background: rgba(40,181,125,0.15); }
 .validation-verdict__badge--pending { color: #ffdb90; background: rgba(235,174,48,0.15); }
+.validation-verdict__badge--incomplete { color: var(--accent-warn); background: rgba(245,189,87,0.14); }
 .validation-verdict__badge--reject { color: #ffb5c2; background: rgba(235,72,108,0.15); }
 .validation-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; margin-top: 16px; }
 .validation-metric { display: grid; gap: 5px; min-width: 0; padding: 13px; border: 1px solid rgba(142,186,255,0.17); border-radius: 10px; background: #17243b; }
@@ -578,7 +579,20 @@ body {
 .validation-recommendation { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; padding: 14px; border: 1px solid rgba(142,186,255,0.25); border-radius: 10px; background: rgba(79,142,247,0.09); }
 .validation-recommendation--reject { border-color: rgba(246,108,131,0.45); background: rgba(135,39,62,0.16); }
 .validation-recommendation--pending { border-color: rgba(235,174,48,0.45); background: rgba(116,84,24,0.16); }
+.validation-recommendation--incomplete {
+  border-color: rgba(245,189,87,0.42);
+  background: rgba(245,189,87,0.09);
+}
+.validation-recommendation--incomplete strong {
+  color: var(--accent-warn);
+}
 .validation-recommendation--review { border-color: rgba(71,209,151,0.45); background: rgba(25,112,81,0.16); }
+.validation-verdict--incomplete {
+  border-color: rgba(245,189,87,0.3);
+}
+.validation-verdict--incomplete .validation-metric:last-child strong {
+  color: var(--accent-warn);
+}
 .validation-recommendation span { color: #b8cbe4; font-size: 11px; font-weight: 700; text-transform: uppercase; }
 .validation-recommendation p { margin-top: 4px; color: #d2e0f3; font-size: 12px; }
 .validation-recommendation strong { color: #edf5ff; font-size: 13px; }
