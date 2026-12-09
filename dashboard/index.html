@@ -236,6 +236,27 @@
       </div>
     </section>
 
+    <section class="section" aria-label="Position size calculator">
+      <div class="panel analysis-panel position-panel">
+        <div class="analysis-heading"><div><span class="analysis-kicker">Risk-based sizing</span>
+          <h2 class="panel__title">Position Size Calculator</h2></div><span class="analysis-tag">Local only</span></div>
+        <p class="analysis-description">Size a long stock swing trade from the maximum dollars you are willing to risk. The selected setup can prefill prices, but every value remains editable.</p>
+        <form id="positionSizeForm" class="position-form">
+          <label>Account equity <input id="positionEquity" name="equity" type="number" min="0.01" step="0.01" value="25000" required></label>
+          <label>Risk per trade (%) <input id="positionRiskPercent" name="risk_percent" type="number" min="0.01" max="100" step="0.01" value="1" required></label>
+          <label>Maximum position (%) <input id="positionMaxPercent" name="max_position_percent" type="number" min="0.01" max="100" step="0.01" value="20" required></label>
+          <label>Entry price <input id="positionEntry" name="entry" type="number" min="0.01" step="0.01" required placeholder="Selected setup entry"></label>
+          <label>Stop price <input id="positionStop" name="stop" type="number" min="0.01" step="0.01" required placeholder="Selected setup stop"></label>
+          <label>Target price (optional) <input id="positionTarget" name="target" type="number" min="0.01" step="0.01" placeholder="First review target"></label>
+          <button class="btn analysis-button position-form__action" type="submit">Calculate size</button>
+        </form>
+        <div id="positionSizeResult" class="position-result analysis-content" role="status" aria-live="polite">
+          Select a ticker or enter prices to calculate a position.
+        </div>
+        <p class="position-disclaimer">Sizing uses whole shares and a hard stop assumption. Slippage, gaps, commissions, and overnight risk can make actual losses larger.</p>
+      </div>
+    </section>
+
     <section class="section" aria-label="Trade validation">
       <div class="panel analysis-panel validation-panel">
         <div class="analysis-heading"><div><span class="analysis-kicker">10-filter risk review</span>
@@ -605,7 +626,8 @@
   <div class="toast hidden" id="toast" role="alert" aria-live="polite"></div>
 
   <script src="app.js?v=batch-history-1"></script>
-  <script src="trader.js?v=7"></script>
+  <script src="trader.js?v=8"></script>
+  <script src="position_size.js?v=1"></script>
   <script src="validation.js?v=5"></script>
   <script src="opportunities.js?v=6"></script>
 </body>

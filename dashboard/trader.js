@@ -118,6 +118,9 @@ function clearV3Candidate(message) {
   for (const id of ["candidateDetails", "predictionOutlook", "tradeSetup", "scoreExplanation", "decisionSummary", "coachInsight"]) {
     v3El(id).textContent = message;
   }
+  if (typeof updatePositionCalculatorCandidate === "function") {
+    document.getElementById("positionSizeResult").textContent = "Select a ticker or enter prices to calculate a position.";
+  }
 }
 
 function clearMarketIntelligence() {
@@ -246,6 +249,7 @@ function renderV3Candidate(candidate) {
     `(${decision.agreement_count === 4 ? "strong" : decision.agreement_count === 3 ? "moderate" : "mixed"} agreement) · ` +
     `arrows compare up scores between horizons, not predicted prices.</div>`;
   const setup = decision.setup;
+  if (typeof updatePositionCalculatorCandidate === "function") updatePositionCalculatorCandidate(candidate);
   const earnings = earningsInfo(candidate);
   const score = candidate.trade_score;
   v3El("tradeSetup").innerHTML =
