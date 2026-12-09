@@ -7,10 +7,26 @@ const v3El = id => document.getElementById(id);
 const v3Pct = value => value == null ? "Unavailable" : `${(value * 100).toFixed(2)}%`;
 const v3Num = (value, places = 2) => value == null ? "Unavailable" : Number(value).toFixed(places);
 const v3Text = value => esc(value == null ? "Unavailable" : String(value));
+const v3ToneClass = (value, label = "") => {
+  const text = String(value).toLowerCase();
+  const context = String(label).toLowerCase();
+  if (context.includes("vix")) {
+    if (text.includes("low")) return "vix--low";
+    if (text.includes("medium")) return "vix--medium";
+    if (text.includes("high")) return "vix--high";
+  }
+  if (/\bbearish\b|\bunderperformer\b|\bnegative\b|\brisk[- ]?off\b|\bdown\b|\bhigh risk\b|\breject\b|\bfail\b|\bloss\b|\bno edge\b/.test(text))
+    return "signal--bearish";
+  if (/\bbullish\b|\boutperformer\b|\bpositive\b|\brisk[- ]?on\b|\bup\b|\blow risk\b|\breview for entry\b|\bhigh conviction\b/.test(text))
+    return "signal--bullish";
+  if (/\bneutral\b|\bmixed\b|\bmoderate\b|\bmedium conviction\b|\bweak edge\b|\bwatch list\b|\bmonitor\b|\bpending\b/.test(text))
+    return "signal--neutral";
+  return "";
+};
 const insightItem = (label, value, detail = null) =>
   `<div class="insight-item"><span class="insight-item__label">${v3Text(label)}</span>` +
-  `<span class="insight-item__value">${v3Text(value)}</span>` +
-  (detail == null ? "" : `<span class="insight-item__detail">${v3Text(detail)}</span>`) + `</div>`;
+  `<span class="insight-item__value ${v3ToneClass(value, label)}">${v3Text(value)}</span>` +
+  (detail == null ? "" : `<span class="insight-item__detail ${v3ToneClass(detail, label)}">${v3Text(detail)}</span>`) + `</div>`;
 const insightGrid = items => `<div class="insight-grid">${items.join("")}</div>`;
 
 function earningsInfo(candidate) {
@@ -63,7 +79,8 @@ function renderV3Opportunities(rows, market) {
   if (market) actions.push(`Market regime: ${market.regime}; treat it as context, not a score component.`);
   const leader = marketIntelligence && marketIntelligence.sectors.find(row => row.score != null);
   if (leader) actions.push(`Leading sector proxy: ${leader.sector}, ${v3Pct(leader.excess_return)} versus SPY.`);
-  v3El("actionList").innerHTML = `<ul>${actions.map(item => `<li>${v3Text(item)}</li>`).join("")}</ul>`;
+  v3El("actionList").innerHTML = `<ul>${actions.map(item =>
+    `<li><span class="${v3ToneClass(item)}">${v3Text(item)}</span></li>`).join("")}</ul>`;
   v3El("bestSetups").innerHTML = ranked.length ? ranked.slice(0, 3).map((row, index) => {
     const reasons = [];
     if (row.factors.trend_score >= 60) reasons.push(`Trend score ${v3Num(row.factors.trend_score, 0)}/100`);
@@ -108,7 +125,7 @@ async function loadMarketIntelligence(market) {
     const data = await opportunityJSON(`./api/market-health?market_snapshot=${encodeURIComponent(market.snapshot_id)}`);
     if (!opportunityMarket || opportunityMarket.snapshot_id !== market.snapshot_id) return;
     marketIntelligence = data;
-    const card = (name, value, cls) => `<div class="desk-card"><strong>${v3Text(name)}</strong><span class="${cls}">${v3Text(value)}</span></div>`;
+    const card = (name, value, cls) => `<div class="desk-card"><strong>${v3Text(name)}</strong><span class="${cls} ${v3ToneClass(value, name)}">${v3Text(value)}</span></div>`;
     const index = symbol => {
       const item = data.indexes[symbol];
       const label = item.error ? "Unavailable" : item.status || (item.above_ema50 ? "Bullish" : "Bearish");
@@ -117,7 +134,7 @@ async function loadMarketIntelligence(market) {
     const vixLabel = data.vix < 20 ? "Low" : data.vix < 30 ? "Medium" : "High";
     v3El("marketHealth").innerHTML = [
       ...["SPY", "QQQ", "IWM"].map(index),
-      card("VIX", `${v3Num(data.vix)} · ${vixLabel}`, vixLabel === "Low" ? "desk-good" : vixLabel === "High" ? "desk-risk" : "desk-caution"),
+      card("VIX", `${v3Num(data.vix)} · ${vixLabel}`, vixLabel === "Low" ? "desk-good vix--low" : vixLabel === "High" ? "desk-risk vix--high" : "desk-caution vix--medium"),
       card("Breadth / advance-decline", "Unavailable", "desk-caution"),
       card("Health proxy", data.health_score == null ? "Unavailable" : `${data.health_score} / 100`, ""),
       card("Data date", data.as_of, ""),
@@ -158,7 +175,8 @@ function renderV3Candidate(candidate) {
       `Score distance ${v3Pct(row.score_distance)}`);
   });
   v3El("predictionOutlook").innerHTML = insightGrid(outlookCards) +
-    `<div class="insight-note">${v3Text(decision.horizon_agreement)} · ${v3Text(decision.agreement_count)}/4 ${v3Text(decision.agreement_direction)} ` +
+    `<div class="insight-note"><span class="${v3ToneClass(decision.agreement_direction)}">${v3Text(decision.horizon_agreement)}</span>` +
+    ` · ${v3Text(decision.agreement_count)}/4 ${v3Text(decision.agreement_direction)} ` +
     `(${decision.agreement_count === 4 ? "strong" : decision.agreement_count === 3 ? "moderate" : "mixed"} agreement) · ` +
     `arrows compare up scores between horizons, not predicted prices.</div>`;
   const setup = decision.setup;

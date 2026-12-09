@@ -17,6 +17,7 @@ const earningsReported = document.getElementById("validationEarningsReported");
 const earningsManual = document.getElementById("validationEarningsManual");
 const validationField = name => validationForm.elements.namedItem(name);
 const roundPrice = value => Number((Math.round((value + Number.EPSILON) * 100) / 100).toFixed(2));
+const validationText = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const sectorProxies = {
   "Technology": "XLK", "Healthcare": "XLV", "Financial Services": "XLF",
   "Financials": "XLF", "Industrials": "XLI", "Energy": "XLE",
@@ -131,11 +132,18 @@ function updateTradeValidationCandidate(candidate) {
   const hint = candidate.decision?.pattern_hint;
   const patternNote = hint?.pattern ? `Pattern suggestion: ${hint.pattern}. ${hint.reason} Confirm it in the form.` :
     "No supported heuristic chart pattern detected; select one after review.";
-  document.getElementById("validationSuggestions").textContent =
-    `Yahoo VIX ${Number.isFinite(candidate.market.vix) ? candidate.market.vix.toFixed(2) : "unavailable"}; threshold 22 is editable. ` +
+  const vix = Number.isFinite(candidate.market.vix) ? candidate.market.vix : null;
+  const vixTone = vix == null ? "" : vix < 20 ? "vix--low" : vix < 30 ? "vix--medium" : "vix--high";
+  const suggestions =
+    `Yahoo VIX ${vix == null ? "unavailable" : vix.toFixed(2)}; threshold 22 is editable. ` +
     `${proxy ? `Proxy ${proxy} preselected; check its relevance.` : "Sector proxy unavailable; choose one."} ` +
     `${setup && suggestedLevels ? "Long entry, stop and target 2 are illustrative ATR levels." : "No automatic long setup available."} ` +
     `${patternNote} ${earningsNote}`;
+  document.getElementById("validationSuggestions").textContent = suggestions;
+  document.getElementById("validationSuggestions").innerHTML = validationText(suggestions).replace(
+    /^Yahoo VIX ([^;]+);/,
+    `Yahoo VIX <span class="${vixTone}">$1</span>;`
+  );
   validationResult.textContent = "Enter the trade details to review the checklist.";
   validationButton.disabled = validationPending;
   loadValidationBreadth(candidate, key);

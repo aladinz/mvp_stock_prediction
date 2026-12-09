@@ -144,11 +144,18 @@ function describeSentiment(data) {
     `Latest published ${formatNewsTime(data.latest_published)} (local time).`;
 }
 
+function sentimentToneClass(sentiment) {
+  if (sentiment === "positive") return "signal--bullish";
+  if (sentiment === "negative") return "signal--bearish";
+  return "signal--neutral";
+}
+
 async function lookupSentiment(ticker) {
   const result = document.getElementById("sentimentResult");
   result.textContent = `Checking news for ${ticker}…`;
   try {
-    result.textContent = describeSentiment(await requestSentiment(ticker));
+    const data = await requestSentiment(ticker);
+    result.innerHTML = `<span class="${sentimentToneClass(data.sentiment)}">${esc(describeSentiment(data))}</span>`;
   } catch (error) {
     result.textContent = `Could not check news for ${ticker}: ${error.message}`;
   }

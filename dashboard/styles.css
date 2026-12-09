@@ -1400,6 +1400,38 @@ button.desk-card:focus-visible {
   line-height: 1.55;
 }
 
+.signal--bullish,
+.desk-card .desk-good {
+  color: var(--accent-up) !important;
+}
+
+.signal--bearish,
+.desk-card .desk-risk {
+  color: var(--accent-down) !important;
+}
+
+.signal--neutral,
+.desk-card .desk-caution {
+  color: var(--accent-warn) !important;
+}
+
+.vix--low {
+  color: var(--accent-up) !important;
+}
+
+.vix--medium {
+  color: var(--accent-warn) !important;
+}
+
+.vix--high {
+  color: var(--accent-down) !important;
+}
+
+.insight-item__value.signal--bearish,
+.insight-item__detail.signal--bearish {
+  font-weight: 650;
+}
+
 .input,
 .holding-form input,
 .holding-form select,

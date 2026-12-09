@@ -9,6 +9,22 @@ let candidateAnalysisInProgress = false;
 const opportunityEl = id => document.getElementById(id);
 const opportunityPercent = value => value == null ? "Unavailable" : `${(value * 100).toFixed(2)}%`;
 const opportunityNumber = value => value == null ? "Unavailable" : Number(value).toFixed(1);
+const opportunityToneClass = (value, label = "") => {
+  const text = String(value).toLowerCase();
+  if (label.toLowerCase().includes("vix")) {
+    if (text.includes("low")) return "vix--low";
+    if (text.includes("medium")) return "vix--medium";
+    if (text.includes("high")) return "vix--high";
+  }
+  if (/\bbearish\b|\bunderperformer\b|\bnegative\b|\brisk[- ]?off\b|\bdown\b|\bno edge\b/.test(text)) return "signal--bearish";
+  if (/\bbullish\b|\boutperformer\b|\bpositive\b|\brisk[- ]?on\b|\bup\b/.test(text)) return "signal--bullish";
+  if (/\bneutral\b|\bmixed\b|\bmedium conviction\b|\bwatch\b/.test(text)) return "signal--neutral";
+  return "";
+};
+const opportunityTone = value => {
+  const tone = opportunityToneClass(value);
+  return tone ? ` class="${tone}"` : "";
+};
 
 async function opportunityJSON(url, options) {
   const response = await fetch(url, options);
@@ -32,10 +48,13 @@ function requestCandidate(ticker, horizon, marketSnapshot) {
 
 function renderMarket(market) {
   const rules = Object.entries(market.rules)
-    .map(([name, passed]) => `${passed ? "Yes" : "No"}: ${name}`).join(" · ");
-  opportunityEl("marketRegime").textContent =
-    `${market.regime} · rule agreement ${opportunityPercent(market.rule_agreement)} · ` +
-    `VIX ${opportunityNumber(market.vix)} · data ${market.as_of} · calculated ${market.computed_at}. ${rules}`;
+    .map(([name, passed]) => `<span class="${passed ? "signal--bullish" : "signal--bearish"}">${passed ? "Yes" : "No"}: ${esc(name)}</span>`).join(" · ");
+  const regimeTone = opportunityToneClass(market.regime);
+  const vixLabel = market.vix < 20 ? "Low" : market.vix < 30 ? "Medium" : "High";
+  opportunityEl("marketRegime").innerHTML =
+    `<span class="${regimeTone}">${esc(market.regime)}</span> · rule agreement ${opportunityPercent(market.rule_agreement)} · ` +
+    `VIX <span class="${opportunityToneClass(vixLabel, "VIX")}">${opportunityNumber(market.vix)} · ${vixLabel}</span> · ` +
+    `data ${esc(market.as_of)} · calculated ${esc(market.computed_at)}. ${rules}`;
 }
 
 function renderOpportunities() {
@@ -45,8 +64,9 @@ function renderOpportunities() {
   opportunityEl("topOpportunities").innerHTML = ranked.length ? ranked.slice(0, 5).map(row =>
     `<tr><td>${ranks.get(row.ticker)}</td><td>${esc(row.ticker)}</td>` +
     `<td>${opportunityNumber(row.trade_score.score)}</td><td>${opportunityNumber(row.factors.trend_score)}</td>` +
-    `<td>${esc(row.factors.relative_strength)}</td><td>${esc(row.sentiment.sentiment)}</td>` +
-    `<td>${esc(row.market.regime)}</td></tr>`
+    `<td><span${opportunityTone(row.factors.relative_strength)}>${esc(row.factors.relative_strength)}</span></td>` +
+    `<td><span${opportunityTone(row.sentiment.sentiment)}>${esc(row.sentiment.sentiment)}</span></td>` +
+    `<td><span${opportunityTone(row.market.regime)}>${esc(row.market.regime)}</span></td></tr>`
   ).join("") : `<tr><td colspan="7">No ranked candidates available.</td></tr>`;
 
   const sort = opportunityEl("rankingSort").value;
@@ -67,7 +87,8 @@ function renderOpportunities() {
     return `<tr><td>${ranks.get(row.ticker) || "–"}</td><td><button class="btn btn--ghost" type="button" data-candidate="${esc(row.ticker)}">${esc(row.ticker)}</button></td>` +
       `<td>${score ? opportunityNumber(score.score) : "Unranked"}</td><td>${esc(score ? score.classification : "Unavailable")}</td>` +
       `<td>${opportunityNumber(row.factors.trend_score)}</td><td>${opportunityPercent(row.factors.rs_spy)}</td>` +
-      `<td>${opportunityPercent(row.factors.rs_qqq)}</td><td>${esc(sentiment)}</td><td>${esc(row.market.regime)}</td></tr>`;
+      `<td>${opportunityPercent(row.factors.rs_qqq)}</td><td><span${opportunityTone(sentiment)}>${esc(sentiment)}</span></td>` +
+      `<td><span${opportunityTone(row.market.regime)}>${esc(row.market.regime)}</span></td></tr>`;
   }).join("") : `<tr><td colspan="9">No candidates available.</td></tr>`;
   opportunityEl("rankingBody").querySelectorAll("[data-candidate]").forEach(button => {
     button.addEventListener("click", () => {
@@ -141,7 +162,7 @@ async function loadOpportunityHistory() {
       `<tr><td>${esc(row.recorded_at)}</td><td>${esc(row.ticker)}</td><td>${row.horizon}</td>` +
       `<td>${opportunityNumber(row.score)}</td><td>${opportunityNumber(row.trend_score)}</td>` +
       `<td>${opportunityPercent(row.rs_spy)}</td><td>${opportunityPercent(row.rs_qqq)}</td>` +
-      `<td>${esc(row.regime)}</td><td>${esc(row.sector || "Unknown")}</td>` +
+      `<td><span${opportunityTone(row.regime)}>${esc(row.regime)}</span></td><td>${esc(row.sector || "Unknown")}</td>` +
       `<td>${opportunityNumber(row.sentiment)}</td><td>${opportunityPercent(row.model_score)}</td>` +
       `<td>${esc(row.outcome_status)}</td><td>${opportunityPercent(row.net_return)}</td>` +
       `<td><select aria-label="Action for ${esc(row.ticker)} snapshot ${row.id}" data-snapshot-action="${row.id}">` +
