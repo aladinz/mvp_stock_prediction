@@ -40,10 +40,25 @@ RETRAIN_LOOKBACK_DAYS = None       # None → use TRAIN_START
 
 # ── Universe ─────────────────────────────────────────────────────────────────
 
-TICKERS = [
+_TICKER_FILE = ROOT_DIR.parent / "stock_prediction_list.txt"
+_DEFAULT_TICKERS = [
     "AAPL", "MSFT", "GOOGL", "AMZN", "META",
     "NVDA", "TSLA", "JPM",  "JNJ",  "V",
 ]
+
+def _load_tickers() -> list[str]:
+    """Load tickers from stock_prediction_list.txt, or return built-in defaults."""
+    if _TICKER_FILE.exists():
+        tickers = [
+            line.strip().upper()
+            for line in _TICKER_FILE.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        if tickers:
+            return tickers
+    return list(_DEFAULT_TICKERS)
+
+TICKERS = _load_tickers()
 
 # ── Date range ───────────────────────────────────────────────────────────────
 

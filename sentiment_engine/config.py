@@ -22,11 +22,28 @@ NEWS_REQUIRED_COLS: list[str] = ["date", "ticker", "headline"]
 NEWS_OPTIONAL_COLS: list[str] = ["source", "url", "score_override"]
 
 
-# ── Tickers universe (mirrors config/settings.yaml) ──────────────────────────
-TICKERS: list[str] = [
+# ── Tickers universe ─────────────────────────────────────────────────────────
+# Loaded dynamically from stock_prediction_list.txt (project root) when present;
+# falls back to the built-in list below.
+_TICKER_FILE = ROOT / "stock_prediction_list.txt"
+_DEFAULT_TICKERS: list[str] = [
     "AAPL", "MSFT", "GOOGL", "AMZN", "META",
     "TSLA", "NVDA", "JPM", "JNJ", "V",
 ]
+
+def _load_tickers() -> list[str]:
+    """Load tickers from stock_prediction_list.txt, or return built-in defaults."""
+    if _TICKER_FILE.exists():
+        tickers = [
+            line.strip().upper()
+            for line in _TICKER_FILE.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        if tickers:
+            return tickers
+    return list(_DEFAULT_TICKERS)
+
+TICKERS: list[str] = _load_tickers()
 
 
 # ── Time-split boundaries ─────────────────────────────────────────────────────
