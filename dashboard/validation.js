@@ -55,6 +55,7 @@ async function loadValidationBreadth(candidate, key, retry = false) {
     if (key !== validationCandidateKey) return;
     const pct = result.percent == null ? "Unavailable" : `${result.percent.toFixed(2)}%`;
     breadthStatus.textContent = `IVV equity-holdings breadth: ${pct} (${result.covered}/${result.total} stocks; prices ${result.as_of}, holdings ${result.holdings_date}). ` +
+      (result.excluded_unlisted?.length ? `Excluded unlisted holdings: ${result.excluded_unlisted.join(", ")}. ` : "") +
       (result.usable ? "Estimate based on available stocks; not total US market breadth." : `${result.reason} Enter a verified value manually.`);
     if (result.usable && !breadthEdited) {
       validationField("breadth_percent").value = result.percent.toFixed(2);

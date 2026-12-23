@@ -31,7 +31,7 @@ test("validation submits locally, renders checklist, and invalidates results on 
     opportunityJSON: async (url, options) => {
       if (url.startsWith("./api/validation-breadth")) return {
         percent: 64.125, usable: true, covered: 500, total: 503,
-        as_of: "2026-01-01", holdings_date: "2025-12-31",
+        as_of: "2026-01-01", holdings_date: "2025-12-31", excluded_unlisted: ["HOLX"],
       };
       request = { url, payload: JSON.parse(options.body) };
       return { ticker: "TEST", as_of: "2026-01-01", completed_filters: 1, total_filters: 10,
@@ -50,6 +50,7 @@ test("validation submits locally, renders checklist, and invalidates results on 
   assert.equal(fields.get("stop").value, "95.01");
   assert.equal(fields.get("target").value, "110.24");
   assert.equal(fields.get("breadth_percent").value, "64.13");
+  assert.match(document.getElementById("validationBreadth").textContent, /Excluded unlisted holdings: HOLX/);
   assert.equal(fields.get("earnings_state").value, "days");
   assert.ok(Number(fields.get("earnings_days").value) > 0);
   assert.match(document.getElementById("validationEarningsReported").textContent, /days · Yahoo reported/);

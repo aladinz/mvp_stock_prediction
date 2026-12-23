@@ -17,7 +17,7 @@ _lock = threading.Lock()
 _cache: dict | None = None
 
 
-def parse_holdings(text: str, as_of: str) -> tuple[str, list[str]]:
+def parse_holdings(text: str, as_of: str) -> tuple[str, list[str], list[str]]:
     rows = list(csv.reader(io.StringIO(text)))
     holding_date = None
     header_index = None
@@ -36,9 +36,10 @@ def parse_holdings(text: str, as_of: str) -> tuple[str, list[str]]:
     if holding_date > market_date or (market_date - holding_date).days > 7:
         raise ValueError(f"IVV holdings date {holding_date} is not current for market date {market_date}.")
     header = rows[header_index]
-    if "Type" not in header:
-        raise ValueError("IVV holdings asset types unavailable.")
+    if "Type" not in header or "Exchange" not in header:
+        raise ValueError("IVV holdings asset types or exchanges unavailable.")
     symbols = []
+    excluded = []
     for row in rows[header_index + 1:]:
         if not row:
             break
@@ -50,10 +51,17 @@ def parse_holdings(text: str, as_of: str) -> tuple[str, list[str]]:
         symbol = re.sub(r"[ .]+", "-", item["Ticker"].strip().upper())
         if not re.fullmatch(r"[A-Z0-9]+(?:-[A-Z0-9]+)?", symbol):
             raise ValueError(f"Unsupported IVV equity ticker: {symbol}.")
-        symbols.append(symbol)
-    if not 490 <= len(symbols) <= 550 or len(set(symbols)) != len(symbols):
+        exchange = item["Exchange"].strip().upper()
+        if not exchange:
+            raise ValueError(f"IVV exchange unavailable for {symbol}.")
+        if exchange == "NO MARKET (E.G. UNLISTED)":
+            excluded.append(symbol)
+        else:
+            symbols.append(symbol)
+    all_symbols = symbols + excluded
+    if not 490 <= len(symbols) or len(all_symbols) > 550 or len(set(all_symbols)) != len(all_symbols):
         raise ValueError("IVV holdings equity list is incomplete or contains duplicate symbols.")
-    return holding_date.isoformat(), symbols
+    return holding_date.isoformat(), symbols, excluded
 
 
 def calculate_breadth(symbols: list[str], batches: list[pd.DataFrame], as_of: str) -> dict:
@@ -99,7 +107,7 @@ def load_breadth(market: dict) -> dict:
         if len(content) > 1_000_000:
             raise ValueError("IVV holdings response is unexpectedly large.")
         try:
-            holdings_date, symbols = parse_holdings(content.decode("utf-8-sig"), market["as_of"])
+            holdings_date, symbols, excluded = parse_holdings(content.decode("utf-8-sig"), market["as_of"])
         except UnicodeDecodeError as exc:
             raise ValueError("IVV holdings response is not valid UTF-8.") from exc
         today = date.today()
@@ -111,7 +119,8 @@ def load_breadth(market: dict) -> dict:
             batches.append(yf.download(tickers, start=start, end=end, progress=False, auto_adjust=True,
                                        group_by="ticker", threads=8, timeout=15))
         result = calculate_breadth(symbols, batches, market["as_of"])
-        result.update(snapshot_id=market["snapshot_id"], as_of=market["as_of"], holdings_date=holdings_date)
+        result.update(snapshot_id=market["snapshot_id"], as_of=market["as_of"], holdings_date=holdings_date,
+                      excluded_unlisted=excluded)
         if result["usable"]:
             _cache = result
         return result.copy()

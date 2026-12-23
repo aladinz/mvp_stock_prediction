@@ -270,7 +270,9 @@ holdings of the iShares Core S&P 500 ETF (IVV) as an S&P 500 proxy and Yahoo
 daily closes. It compares each available stock's close with its 50-session SMA,
 aligned with SPY and the selected market snapshot. IVV holdings are a proxy,
 not an official index constituent feed or total-US-market breadth; holdings
-and price dates and the number of stocks covered are displayed. At least 95%
+and price dates and the number of stocks covered are displayed. Holdings marked
+by IVV as unlisted are excluded from the stock universe and listed in the
+breadth status. At least 95%
 coverage is required, and missing stocks must not be able to change the
 above-50% result. Otherwise no value is filled: retry or enter a separately
 verified value manually. Downloading hundreds of symbols can be slow or
