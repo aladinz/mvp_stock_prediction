@@ -217,6 +217,25 @@
       </div>
     </section>
 
+    <section class="section" aria-label="Stock direction statistics">
+      <div class="panel analysis-panel">
+        <div class="analysis-heading"><div><span class="analysis-kicker">Historical prices</span>
+          <h2 class="panel__title">Stock Direction Statistics</h2></div><span class="analysis-tag">Historical only</span></div>
+        <p class="analysis-description">Historical UP and DOWN frequencies describe past closes, not guaranteed future predictions.</p>
+        <form id="directionForm" class="analysis-search">
+          <label for="directionTicker">Ticker symbol</label>
+          <input class="input" id="directionTicker" maxlength="20" required autocomplete="off" placeholder="e.g. AAPL or BRK-B">
+          <label for="directionPeriod">Analysis period</label>
+          <select class="input select" id="directionPeriod">
+            <option value="20">20 trading days</option><option value="60" selected>60 trading days</option>
+            <option value="90">90 trading days</option><option value="120">120 trading days</option>
+          </select>
+          <button class="btn analysis-button" type="submit">Show statistics</button>
+        </form>
+        <div id="directionResult" class="analysis-content" role="status" aria-live="polite">Enter a ticker or select one from the watchlist.</div>
+      </div>
+    </section>
+
     <section class="section" aria-label="Prediction outlook">
       <div class="panel analysis-panel">
         <div class="analysis-heading"><div><span class="analysis-kicker">Multi-horizon forecast</span>
@@ -629,6 +648,7 @@
   <script src="trader.js?v=8"></script>
   <script src="position_size.js?v=1"></script>
   <script src="validation.js?v=5"></script>
-  <script src="opportunities.js?v=6"></script>
+  <script src="direction_statistics.js?v=1"></script>
+  <script src="opportunities.js?v=7"></script>
 </body>
 </html>

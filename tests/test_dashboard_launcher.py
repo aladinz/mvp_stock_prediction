@@ -180,6 +180,40 @@ def test_validation_breadth_api_checks_host_and_snapshot(monkeypatch, tmp_path):
         thread.join(timeout=5)
 
 
+def test_direction_statistics_api_checks_host_and_reports_invalid_period(monkeypatch, tmp_path):
+    from src.opportunities import direction_statistics
+
+    calls = []
+
+    def calculate(ticker, period, raw_path):
+        calls.append((ticker, period))
+        if period not in (20, 60, 90, 120):
+            raise ValueError("Invalid period.")
+        return {"ticker": ticker, "period": period}
+
+    monkeypatch.setattr(direction_statistics, "direction_statistics", calculate)
+    handler = start_dashboard.functools.partial(start_dashboard.DashboardHandler, directory=str(tmp_path))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/api/direction-statistics?ticker=TEST&period="
+    try:
+        with pytest.raises(HTTPError) as error:
+            urlopen(Request(url + "20", headers={"Host": "example.com"}), timeout=5)
+        assert error.value.code == 403
+        assert calls == []
+        with urlopen(url + "60", timeout=5) as response:
+            assert json.load(response) == {"ticker": "TEST", "period": 60}
+        with pytest.raises(HTTPError) as error:
+            urlopen(url + "21", timeout=5)
+        assert error.value.code == 400
+        assert json.load(error.value)["error"] == "Invalid period."
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_forecast_saves_history_and_history_api_filters(monkeypatch, tmp_path):
     row = {
         "trading_days": 5, "model": "LogisticRegression", "holdout_training_samples": 100,

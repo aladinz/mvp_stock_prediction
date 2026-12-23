@@ -127,6 +127,7 @@ function renderCandidate(row) {
     (row.metadata.warning ? `<div class="insight-note">Metadata: ${v3Text(row.metadata.warning)}</div>` : "");
   renderV3Candidate(row);
   updateTradeValidationCandidate(row);
+  selectDirectionTicker(row.ticker);
 }
 
 async function updateOpportunityWatchlist() {

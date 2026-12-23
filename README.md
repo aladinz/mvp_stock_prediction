@@ -167,6 +167,15 @@ it. Its schedule uses the computer's local time, not necessarily New York time.
 
 ### Open the dashboard
 
+**Stock Direction Statistics** uses Yahoo Finance adjusted daily closes to show
+historical UP/DOWN frequencies and average gains/losses for the most recent 20,
+60, 90, or 120 completed trading sessions. Select a watchlist ticker or enter
+any supported symbol. Each return compares a close with the previous close;
+unchanged days remain in the frequency denominator. If fewer sessions are
+available, the actual sample size is shown; averages with no matching days are
+unavailable. The current UTC date's bar is excluded because it may be
+incomplete. These historical frequencies are not future predictions.
+
 In a separate terminal with the working environment activated, run:
 
 ```powershell

@@ -34,13 +34,22 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
-        if parsed.path in ("/api/market-regime", "/api/market-health", "/api/opportunity-history", "/api/opportunity-export", "/api/portfolio", "/api/validation-breadth"):
+        if parsed.path in ("/api/market-regime", "/api/market-health", "/api/opportunity-history", "/api/opportunity-export", "/api/portfolio", "/api/validation-breadth", "/api/direction-statistics"):
             expected_host = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != expected_host:
                 self._json(403, {"error": "Requests must come from this dashboard."})
                 return
             try:
-                if parsed.path in ("/api/market-regime", "/api/market-health"):
+                if parsed.path == "/api/direction-statistics":
+                    from src.opportunities.direction_statistics import direction_statistics
+                    from src.pipeline.runner import load_config
+
+                    query = parse_qs(parsed.query)
+                    ticker = query.get("ticker", [""])[0]
+                    period = int(query.get("period", [""])[0])
+                    config = load_config(str(ROOT / "config" / "settings.yaml"))
+                    self._json(200, direction_statistics(ticker, period, str(ROOT / config["data"]["raw_path"])))
+                elif parsed.path in ("/api/market-regime", "/api/market-health"):
                     from src.opportunities.service import refresh_market, refresh_market_intelligence
                     from src.pipeline.runner import load_config
 
