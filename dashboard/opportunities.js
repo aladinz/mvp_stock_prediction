@@ -99,7 +99,7 @@ function renderOpportunities() {
   renderV3Opportunities(opportunityRows, opportunityMarket);
 }
 
-function renderCandidate(row) {
+function renderCandidate(row, syncDirection = true) {
   const f = row.factors;
   const score = row.trade_score;
   const news = row.sentiment;
@@ -127,7 +127,7 @@ function renderCandidate(row) {
     (row.metadata.warning ? `<div class="insight-note">Metadata: ${v3Text(row.metadata.warning)}</div>` : "");
   renderV3Candidate(row);
   updateTradeValidationCandidate(row);
-  selectDirectionTicker(row.ticker);
+  if (syncDirection) selectDirectionTicker(row.ticker);
 }
 
 async function updateOpportunityWatchlist() {

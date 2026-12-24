@@ -5,6 +5,26 @@ const directionTicker = document.getElementById("directionTicker");
 const directionPeriod = document.getElementById("directionPeriod");
 const directionResult = document.getElementById("directionResult");
 
+async function syncPredictionOutlook(ticker, requestId) {
+  if (typeof opportunityJSON !== "function" || typeof requestCandidate !== "function"
+      || typeof renderCandidate !== "function") return;
+  try {
+    if (!opportunityMarket) opportunityMarket = await opportunityJSON("./api/market-regime");
+    if (requestId !== directionRequestId) return;
+    const horizonSelect = document.getElementById("rankingHorizon");
+    const horizon = Number(horizonSelect?.value || 5);
+    const candidate = await requestCandidate(ticker, horizon, opportunityMarket.snapshot_id);
+    if (requestId !== directionRequestId) return;
+    activeCandidate = candidate;
+    renderCandidate(candidate, false);
+  } catch (error) {
+    if (requestId === directionRequestId) {
+      document.getElementById("predictionOutlook").textContent =
+        `Prediction outlook unavailable: ${error.message}`;
+    }
+  }
+}
+
 async function loadDirectionStatistics() {
   const ticker = directionTicker.value.trim().toUpperCase();
   if (!ticker) {
@@ -35,6 +55,7 @@ async function loadDirectionStatistics() {
       ]) +
       `<div class="insight-note">Historical direction probability: UP ${pct(data.up_rate)} · DOWN ${pct(data.down_rate)}. ` +
       `${data.flat_count} unchanged day(s) are included in the total. Past frequencies do not predict or guarantee future results.</div>`;
+    syncPredictionOutlook(ticker, requestId);
   } catch (error) {
     if (requestId === directionRequestId) directionResult.textContent = `Direction statistics unavailable: ${error.message}`;
   }

@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 function dashboard(fetch) {
   const elements = new Map();
+  const renderCalls = [];
   const document = { getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
       value: "", innerHTML: "", textContent: "", events: {},
@@ -14,14 +15,21 @@ function dashboard(fetch) {
     return elements.get(id);
   } };
   document.getElementById("directionPeriod").value = "60";
+  document.getElementById("rankingHorizon").value = "10";
+  let activeCandidate = null;
   const context = vm.createContext({
     document, fetch, URLSearchParams,
     v3Text: value => String(value),
     insightItem: (label, value, detail, tone) => `<span class="${tone || ""}">${label}: ${value};</span>`,
     insightGrid: items => items.join(""),
+    opportunityMarket: null,
+    opportunityJSON: async () => ({ snapshot_id: "market-1" }),
+    requestCandidate: async (ticker, horizon) => ({ ticker, horizon }),
+    renderCandidate: (candidate, syncDirection) => renderCalls.push({ candidate, syncDirection }),
+    activeCandidate,
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "dashboard", "direction_statistics.js"), "utf8"), context);
-  return { el: id => document.getElementById(id), run: code => vm.runInContext(code, context) };
+  return { el: id => document.getElementById(id), run: code => vm.runInContext(code, context), renderCalls };
 }
 
 const response = data => ({
@@ -49,6 +57,19 @@ test("renders historical frequencies, sample, and unavailable moves", async () =
   app.el("directionPeriod").value = "120";
   await app.el("directionPeriod").events.change();
   assert.match(urls[1], /period=120/);
+});
+
+test("stock direction statistics refreshes the prediction outlook candidate", async () => {
+  const app = dashboard(async () => response(data("TEST")));
+  app.el("directionTicker").value = "test";
+  await app.el("directionForm").events.submit({ preventDefault() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.renderCalls.length, 1);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(app.renderCalls[0].candidate)),
+    { ticker: "TEST", horizon: 10 },
+  );
+  assert.equal(app.renderCalls[0].syncDirection, false);
 });
 
 test("ignores stale requests after selecting another ticker or editing the input", async () => {
