@@ -17,7 +17,7 @@ function dashboard(fetch) {
   const context = vm.createContext({
     document, fetch, URLSearchParams,
     v3Text: value => String(value),
-    insightItem: (label, value) => `${label}: ${value};`,
+    insightItem: (label, value, detail, tone) => `<span class="${tone || ""}">${label}: ${value};</span>`,
     insightGrid: items => items.join(""),
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "dashboard", "direction_statistics.js"), "utf8"), context);
@@ -42,6 +42,10 @@ test("renders historical frequencies, sample, and unavailable moves", async () =
   assert.match(app.el("directionResult").innerHTML, /UP 33.33% · DOWN 33.33%/);
   assert.match(app.el("directionResult").innerHTML, /Average DOWN move: Unavailable/);
   assert.match(app.el("directionResult").innerHTML, /1 unchanged day/);
+  assert.match(app.el("directionResult").innerHTML, /signal--bullish">UP rate:/);
+  assert.match(app.el("directionResult").innerHTML, /signal--bullish">Average UP move:/);
+  assert.match(app.el("directionResult").innerHTML, /signal--bearish">DOWN rate:/);
+  assert.match(app.el("directionResult").innerHTML, /signal--neutral">Average DOWN move:/);
   app.el("directionPeriod").value = "120";
   await app.el("directionPeriod").events.change();
   assert.match(urls[1], /period=120/);

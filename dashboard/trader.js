@@ -21,10 +21,10 @@ const v3ToneClass = (value, label = "") => {
     return "signal--neutral";
   return "";
 };
-const insightItem = (label, value, detail = null) =>
+const insightItem = (label, value, detail = null, tone = null) =>
   `<div class="insight-item"><span class="insight-item__label">${v3Text(label)}</span>` +
-  `<span class="insight-item__value ${v3ToneClass(value, label)}">${v3Text(value)}</span>` +
-  (detail == null ? "" : `<span class="insight-item__detail ${v3ToneClass(detail, label)}">${v3Text(detail)}</span>`) + `</div>`;
+  `<span class="insight-item__value ${tone || v3ToneClass(value, label)}">${v3Text(value)}</span>` +
+  (detail == null ? "" : `<span class="insight-item__detail ${tone || v3ToneClass(detail, label)}">${v3Text(detail)}</span>`) + `</div>`;
 const insightGrid = items => `<div class="insight-grid">${items.join("")}</div>`;
 
 function earningsInfo(candidate) {

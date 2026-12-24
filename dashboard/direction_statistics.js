@@ -28,10 +28,10 @@ async function loadDirectionStatistics() {
       `<div class="insight-header"><strong class="insight-title">${v3Text(data.ticker)}</strong>` +
       `<span class="insight-meta">${data.sessions} of ${data.period} trading days · latest completed close ${v3Text(data.as_of)}</span></div>` +
       insightGrid([
-        insightItem("UP rate", pct(data.up_rate)),
-        insightItem("DOWN rate", pct(data.down_rate)),
-        insightItem("Average UP move", pct(data.average_up_move)),
-        insightItem("Average DOWN move", pct(data.average_down_move)),
+        insightItem("UP rate", pct(data.up_rate), null, data.up_rate == null ? "signal--neutral" : "signal--bullish"),
+        insightItem("DOWN rate", pct(data.down_rate), null, data.down_rate == null ? "signal--neutral" : "signal--bearish"),
+        insightItem("Average UP move", pct(data.average_up_move), null, data.average_up_move == null ? "signal--neutral" : "signal--bullish"),
+        insightItem("Average DOWN move", pct(data.average_down_move), null, data.average_down_move == null ? "signal--neutral" : "signal--bearish"),
       ]) +
       `<div class="insight-note">Historical direction probability: UP ${pct(data.up_rate)} · DOWN ${pct(data.down_rate)}. ` +
       `${data.flat_count} unchanged day(s) are included in the total. Past frequencies do not predict or guarantee future results.</div>`;
