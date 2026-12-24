@@ -34,6 +34,11 @@ class DashboardHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
+        if parsed.path == "/favicon.ico":
+            self.send_response(204)
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            return
         if parsed.path in ("/api/market-regime", "/api/market-health", "/api/opportunity-history", "/api/opportunity-export", "/api/portfolio", "/api/validation-breadth", "/api/direction-statistics"):
             expected_host = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != expected_host:

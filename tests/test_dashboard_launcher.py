@@ -39,6 +39,8 @@ def test_launcher_serves_dashboard_from_any_directory(monkeypatch, tmp_path, cap
             assert b"Stock Prediction Engine" in response.read()
         with urlopen(urls[0] + "data/predictions.csv", timeout=5) as response:
             assert response.status == 200
+        with urlopen(urls[0] + "favicon.ico", timeout=5) as response:
+            assert response.status == 204
         assert "open the URL above manually" in capsys.readouterr().out
     finally:
         if servers:

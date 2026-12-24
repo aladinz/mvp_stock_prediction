@@ -33,9 +33,13 @@ def market_regime(spy: pd.DataFrame, qqq: pd.DataFrame, vix: pd.DataFrame) -> di
     spy = _validate_prices(spy, ("close",), 200)
     qqq = _validate_prices(qqq, ("close",), 21)
     vix = _validate_prices(vix, ("close",), 1)
-    as_of = spy.index[-1]
-    if qqq.index[-1] != as_of or vix.index[-1] != as_of:
+    common_dates = spy.index.intersection(qqq.index).intersection(vix.index)
+    if len(common_dates) < 200:
         raise ValueError("SPY, QQQ and VIX price dates do not match.")
+    spy = spy.loc[spy.index.isin(common_dates)]
+    qqq = qqq.loc[qqq.index.isin(common_dates)]
+    vix = vix.loc[vix.index.isin(common_dates)]
+    as_of = common_dates[-1]
     spy_close = float(spy["close"].iloc[-1])
     ema50 = float(spy["close"].ewm(span=50, adjust=False, min_periods=50).mean().iloc[-1])
     ema200 = float(spy["close"].ewm(span=200, adjust=False, min_periods=200).mean().iloc[-1])

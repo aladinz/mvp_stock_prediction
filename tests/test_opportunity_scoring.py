@@ -24,8 +24,12 @@ def test_market_rules_and_synchronized_dates(prices):
     assert market["regime"] == "BULL"
     assert market["rule_agreement"] == 1
     assert all(market["rules"].values())
+    synchronized = market_regime(prices, qqq.iloc[:-1], vix)
+    assert synchronized["as_of"] == qqq.iloc[:-1].index[-1].date().isoformat()
+    disjoint_vix = vix.copy()
+    disjoint_vix.index = disjoint_vix.index + pd.offsets.BDay(400)
     with pytest.raises(ValueError, match="price dates do not match"):
-        market_regime(prices, qqq.iloc[:-1], vix)
+        market_regime(prices, qqq, disjoint_vix)
 
 
 def test_technical_factors_and_relative_returns(prices):
